@@ -1,0 +1,53 @@
+server:
+  port: ${SERVER_PORT:8390}
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: zenfamili-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/zenfamili}
+    username: ${DB_USER:zener}
+    password: ${DB_PASSWORD:zener}
+  flyway:
+    enabled: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+    time-zone: ${APP_TIMEZONE:Africa/Lome}
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+app:
+  timezone: ${APP_TIMEZONE:Africa/Lome}
+  jwt:
+    # 32 caractères minimum ; à remplacer en production (variable JWT_SECRET)
+    secret: ${JWT_SECRET:dev-secret-zenfamili-backend-change-me-0123456789}
+    ttl-days: ${JWT_TTL_DAYS:30}
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:8081,null}
+  # ZENER Station Manager (central) : les ZenCards y restent ; API partenaire /api/partner
+  zener:
+    url: ${ZENER_URL:http://localhost:8090}
+    partner-key: ${ZENER_PARTNER_KEY:}
+  # SMS (codes de vérification) : simulés tant qu'aucun fournisseur n'est branché ; les messages vont dans sms_outbox.
+  # OTP_EXPOSE=true renvoie le code dans la réponse (tests seulement, jamais en production).
+  otp:
+    expose: ${OTP_EXPOSE:false}
+  # Mobile money (Moov Money, Mixx by Yas) : fournisseur simulé, confirmé automatiquement après N secondes (0 = jamais,
+  # confirmation par /api/dev/payments/{id}/confirm). Le vrai fournisseur se branchera derrière MobileMoneyProvider.
+  payments:
+    provider: ${PAYMENT_PROVIDER:simulated}
+    simulated-confirm-seconds: ${PAYMENT_SIMULATED_SECONDS:5}
+  dev-endpoints: ${DEV_ENDPOINTS:false}
+  # Données de démonstration (compte client, commerçants, clés de caisse) sur une base vide
+  demo-data: ${DEMO_DATA:true}
+
+logging:
+  level:
+    tg.zener: INFO
