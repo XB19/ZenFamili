@@ -1,0 +1,295 @@
+export type TxKind = 'deposit' | 'purchase' | 'transferOut';
+
+export interface Transaction {
+  ref: string;
+  date: Date;
+  place: string;
+  amount: number;
+  balanceAfter: number;
+  kind: TxKind;
+  label?: string;
+}
+
+export const isCredit = (tx: Transaction) => tx.kind === 'deposit';
+
+const kindTitles: Record<TxKind, string> = {
+  deposit: 'Dépôt',
+  purchase: 'Achat',
+  transferOut: 'Transfert',
+};
+
+export const txTitle = (tx: Transaction) => tx.label ?? kindTitles[tx.kind];
+
+export const ALL_FUELS = 'Tout type de carburant';
+
+export interface ZenCard {
+  /** Identifiant local : deux cartes peuvent porter le même numéro. */
+  id: number;
+  number: string;
+  owner: string;
+  expiry: string;
+  balance: number;
+  fuelType: string;
+  transactions: Transaction[];
+  /** Code PIN de la carte (vérifié par le serveur en production). */
+  pin: string;
+  pinAttempts: number;
+  blocked: boolean;
+}
+
+export interface PaymentMethod {
+  name: string;
+  phone: string;
+  logo: string;
+}
+
+// ---------- Compte ----------
+
+export interface Country {
+  name: string;
+  dial: string;
+}
+
+export type Certification = 'none' | 'pending' | 'verified';
+
+export interface Account {
+  firstName: string;
+  lastName: string;
+  dial: string;
+  /** Numéro local, chiffres seulement. */
+  phone: string;
+  email: string;
+  password: string;
+  certification: Certification;
+}
+
+export const accountKey = (dial: string, phone: string) => `${dial}${phone}`;
+
+// ---------- Catalogue ----------
+
+export type Brand = 'bonici' | 'daba';
+
+export const brandNames: Record<Brand, string> = { bonici: 'Bonici', daba: 'Daba' };
+
+export interface Product {
+  name: string;
+  subtitle: string;
+  description: string;
+  price: number;
+  images: string[];
+  /** Renseigné pour les produits vendus à l'unité de mesure (ex. `Litre`). */
+  unit?: string;
+  /** Prix saisi par le client (ex. « Autre » chez Bonici). */
+  freeAmount?: boolean;
+}
+
+export interface Subcategory {
+  title: string;
+  subtitle: string;
+  icon?: string;
+  products: Product[];
+}
+
+export interface Category {
+  title: string;
+  subtitle: string;
+  icon?: string;
+  products: Product[];
+  subcategories?: Subcategory[];
+  /** Enseigne dont les produits se commandent au panier. */
+  brand?: Brand;
+  /** Ouvre le parcours « Commander une ZenCard » au lieu d'une liste. */
+  cardOrder?: boolean;
+}
+
+export interface Order {
+  ref: string;
+  product: Product;
+  quantity: number;
+  total: number;
+  date: Date;
+  cardNumber: string;
+  beneficiary?: string;
+  detail?: string;
+}
+
+// ---------- Lieux ----------
+
+export type PlaceKind = 'oasis' | 'bonici' | 'daba' | 'pos';
+
+export const placeKindNames: Record<PlaceKind, string> = {
+  oasis: 'Oasis',
+  bonici: 'Bonici',
+  daba: 'Daba',
+  pos: 'Point de vente',
+};
+
+export interface Place {
+  id: string;
+  kind: PlaceKind;
+  name: string;
+  city: string;
+  address: string;
+  distanceKm: number;
+  lat: number;
+  lng: number;
+  phone: string;
+  /** Heures d'ouverture, de 0 à 24. */
+  opensAt: number;
+  closesAt: number;
+  /** Remet les ZenCards commandées dans l'application. */
+  cardPickup?: boolean;
+}
+
+/** `Oasis AGOE 2 LIONS`, `Bonici AGOE 2 LIONS`… */
+export const placeTitle = (p: Place) => `${placeKindNames[p.kind]} ${p.name}`;
+
+export const hoursLabel = (p: Place) => (p.opensAt === 0 && p.closesAt === 24 ? '24h/24' : `${p.opensAt}h – ${p.closesAt}h`);
+
+export function isOpen(p: Place, now = new Date()) {
+  const h = now.getHours() + now.getMinutes() / 60;
+  return h >= p.opensAt && h < p.closesAt;
+}
+
+// ---------- Commande de ZenCard ----------
+
+export interface CardType {
+  id: string;
+  name: string;
+  price: number;
+  /** Dépôt crédité sur la carte à sa remise (Club). */
+  deposit: number;
+  perks: string[];
+}
+
+export type CardOrderStatus = 'paid' | 'preparing' | 'ready' | 'withdrawn' | 'cancelled';
+
+export interface CardOrder {
+  ref: string;
+  date: Date;
+  type: CardType;
+  holderName: string;
+  holderPhone: string;
+  idType: string;
+  idNumber: string;
+  pickup: Place;
+  total: number;
+  paidWith: string;
+  paidFrom: string;
+  status: CardOrderStatus;
+  history: Partial<Record<CardOrderStatus, Date>>;
+  withdrawCode: string;
+}
+
+// ---------- Panier et commandes Bonici / Daba ----------
+
+export interface CartItem {
+  id: number;
+  product: Product;
+  quantity: number;
+  unitPrice: number;
+  /** « Précisez votre consommation » (produits à montant libre). */
+  detail?: string;
+}
+
+export interface Cart {
+  brand: Brand;
+  items: CartItem[];
+  note: string;
+}
+
+export const cartCount = (cart: Cart | null) => cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
+export const cartTotal = (cart: Cart | null) => cart?.items.reduce((n, i) => n + i.unitPrice * i.quantity, 0) ?? 0;
+
+export interface Address {
+  id: number;
+  name: string;
+  district: string;
+  landmark: string;
+  phone: string;
+  lat: number;
+  lng: number;
+  isDefault: boolean;
+}
+
+export type FoodOrderStatus =
+  | 'sent'
+  | 'accepted'
+  | 'preparing'
+  | 'delivering'
+  | 'ready'
+  | 'delivered'
+  | 'cancelled'
+  | 'refused';
+
+export interface ChatMessage {
+  id: number;
+  fromMe: boolean;
+  text?: string;
+  photo?: string;
+  date: Date;
+}
+
+export interface FoodOrder {
+  ref: string;
+  date: Date;
+  brand: Brand;
+  shop: Place;
+  items: CartItem[];
+  note: string;
+  mode: 'delivery' | 'pickup';
+  address?: Address;
+  distanceKm: number;
+  etaMinutes: number;
+  fee: number;
+  subtotal: number;
+  total: number;
+  cardId: number;
+  cardNumber: string;
+  status: FoodOrderStatus;
+  history: Partial<Record<FoodOrderStatus, Date>>;
+  courier?: string;
+  courierPhone?: string;
+  refusalReason?: string;
+  messages: ChatMessage[];
+}
+
+// ---------- Paiement par QR ----------
+
+export interface QrLine {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+export interface PaymentRequest {
+  code: string;
+  merchant: string;
+  lines: QrLine[];
+  total: number;
+  expiresAt: Date;
+}
+
+// ---------- Notifications ----------
+
+export type NotificationTarget =
+  | { kind: 'cardOrder'; ref: string }
+  | { kind: 'foodOrder'; ref: string }
+  | { kind: 'chat'; ref: string }
+  | { kind: 'history' };
+
+export interface AppNotification {
+  id: number;
+  date: Date;
+  title: string;
+  body: string;
+  target?: NotificationTarget;
+  read: boolean;
+}
+
+export interface Complaint {
+  subject: string;
+  description: string;
+  date: Date;
+  attachments: string[];
+}
