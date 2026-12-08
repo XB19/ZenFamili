@@ -60,14 +60,31 @@ public class OrderService {
 
     /** Lignes chiffrées : prix du catalogue, ou montant saisi pour un produit à montant libre. */
     private List<Map<String, Object>> price(List<Item> items, String flow, String placeKind) {
+        return price(items, flow, placeKind, null);
+    }
+
+    /** placeCode : restaurant ou boutique de la commande (refuse un produit qui n'y est pas servi). */
+    private List<Map<String, Object>> price(List<Item> items, String flow, String placeKind, String placeCode) {
         if (items == null || items.isEmpty()) {
             throw new ApiException("PANIER_VIDE", "Panier vide");
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Item i : items) {
             Map<String, Object> p = db.require("""
-                    \sSELECT p.id, p.name, p.price, p.variable_price, p.unit, c.flow, c.place_kind FROM product p JOIN category c ON c.id = p.category_id
+                    \sSELECT p.id, CASE WHEN p.variant IS NULL THEN p.name ELSE p.name || ' · ' || p.variant END AS name, p.price,
+                           p.variable_price, p.unit, p.place_codes, c.flow, c.place_kind,
+                           EXISTS (SELECT 1 FROM product v WHERE v.parent_id = p.id AND v.active) AS has_variants,
+                           (SELECT pp.place_codes FROM product pp WHERE pp.id = p.parent_id) AS parent_place_codes
+                    FROM product p JOIN category c ON c.id = p.category_id
                     WHERE p.id = :id AND p.active AND c.active""", Db.p("id", i.productId()), "Produit introuvable : " + i.productId());
+            if (Boolean.TRUE.equals(p.get("hasVariants"))) {
+                throw new ApiException("VARIANTE_REQUISE", "Choisissez la taille ou le parfum de " + p.get("name"));
+            }
+            @SuppressWarnings("unchecked")
+            List<String> served = (List<String>) (p.get("placeCodes") != null ? p.get("placeCodes") : p.get("parentPlaceCodes"));
+            if (placeCode != null && served != null && !served.contains(placeCode)) {
+                throw new ApiException("PRODUIT_NON_SERVI", p.get("name") + " n'est pas servi dans ce restaurant");
+            }
             if (!flow.equals(p.get("flow")) || placeKind != null && !placeKind.equals(p.get("placeKind"))) {
                 throw new ApiException("PRODUIT_HORS_COMMANDE", p.get("name") + " ne peut pas être commandé ici");
             }
@@ -99,12 +116,12 @@ public class OrderService {
     /** Estimation d'une commande Bonici / Daba : lignes, distance, frais de livraison indicatifs, délai. */
     public Map<String, Object> quote(long accountId, long placeId, List<Item> items, Delivery d) {
         Map<String, Object> place = db.require("""
-                \sSELECT id, name, kind, latitude, longitude, takes_orders, delivers, phone, contact_name FROM place WHERE id = :id AND active""",
+                \sSELECT id, code, name, kind, latitude, longitude, takes_orders, delivers, phone, contact_name FROM place WHERE id = :id AND active""",
                 Db.p("id", placeId), "Restaurant ou boutique introuvable");
         if (!Boolean.TRUE.equals(place.get("takesOrders"))) {
             throw new ApiException("Ce lieu ne prend pas les commandes dans l'application");
         }
-        List<Map<String, Object>> lines = price(items, "REPAS", (String) place.get("kind"));
+        List<Map<String, Object>> lines = price(items, "REPAS", (String) place.get("kind"), (String) place.get("code"));
         long itemsTotal = lines.stream().mapToLong(l -> (Long) l.get("amount")).sum();
         String mode = d == null || d.mode() == null ? "RETRAIT" : d.mode().toUpperCase();
         if (!List.of("LIVRAISON", "RETRAIT").contains(mode)) {

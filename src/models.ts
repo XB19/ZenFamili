@@ -23,18 +23,22 @@ export const txTitle = (tx: Transaction) => tx.label ?? kindTitles[tx.kind];
 export const ALL_FUELS = 'Tout type de carburant';
 
 export interface ZenCard {
-  /** Identifiant local : deux cartes peuvent porter le même numéro. */
+  /** Identifiant de la liaison au compte (backend ZenFamili). */
   id: number;
   number: string;
   owner: string;
   expiry: string;
   balance: number;
+  /** Préférence de carburant, gardée sur le téléphone. */
   fuelType: string;
   transactions: Transaction[];
-  /** Code PIN de la carte (vérifié par le serveur en production). */
-  pin: string;
-  pinAttempts: number;
+  /** Le code PIN est vérifié par le serveur à chaque dépense. */
   blocked: boolean;
+  /** Type (« Classique », « Club ») et état au Station Manager. */
+  typeLabel?: string;
+  statusLabel?: string;
+  /** Carte remise sans code PIN : à choisir avant de payer. */
+  pinSet: boolean;
 }
 
 export interface PaymentMethod {
@@ -46,6 +50,8 @@ export interface PaymentMethod {
   /** Mobile money (paie depuis un numéro) ou carte bancaire. */
   kind: 'mobile' | 'card';
   logo?: string;
+  /** Pastille dessinée quand il n'y a pas d'image (texte, fond, couleur du texte). */
+  badge?: { text: string; background: string; color: string };
 }
 
 /** Moyen de paiement retenu et compte qui paie : numéro mobile money
@@ -67,13 +73,13 @@ export interface Country {
 export type Certification = 'none' | 'pending' | 'verified';
 
 export interface Account {
+  id: number;
   firstName: string;
   lastName: string;
   dial: string;
   /** Numéro local, chiffres seulement. */
   phone: string;
   email: string;
-  password: string;
   certification: Certification;
 }
 
@@ -86,6 +92,7 @@ export type Brand = 'bonici' | 'daba';
 export const brandNames: Record<Brand, string> = { bonici: 'Bonici', daba: 'Daba' };
 
 export interface Product {
+  id: number;
   name: string;
   subtitle: string;
   description: string;
@@ -95,9 +102,23 @@ export interface Product {
   unit?: string;
   /** Prix saisi par le client (ex. « Autre » chez Bonici). */
   freeAmount?: boolean;
+  /** Tailles ou parfums (pizza Moyenne / Grande…) : chacun est un produit à son prix, c'est lui qui se commande. */
+  variants?: ProductVariant[];
+}
+
+export interface ProductVariant {
+  id: number;
+  label: string;
+  price: number;
+}
+
+/** Produit commandé pour une variante : identifiant et prix de la variante, nom « Pizza Bonici · Grande ». */
+export function variantProduct(product: Product, variant: ProductVariant): Product {
+  return { ...product, id: variant.id, name: `${product.name} · ${variant.label}`, price: variant.price, variants: undefined };
 }
 
 export interface Subcategory {
+  code: string;
   title: string;
   subtitle: string;
   icon?: string;
@@ -105,6 +126,7 @@ export interface Subcategory {
 }
 
 export interface Category {
+  code: string;
   title: string;
   subtitle: string;
   icon?: string;
@@ -117,6 +139,7 @@ export interface Category {
 }
 
 export interface Order {
+  id: number;
   ref: string;
   product: Product;
   quantity: number;
@@ -141,6 +164,7 @@ export const placeKindNames: Record<PlaceKind, string> = {
 export interface Place {
   id: string;
   kind: PlaceKind;
+  /** Nom sans le préfixe du type (« AGOE 2 LIONS »). */
   name: string;
   city: string;
   address: string;
@@ -151,6 +175,13 @@ export interface Place {
   /** Heures d'ouverture, de 0 à 24. */
   opensAt: number;
   closesAt: number;
+  /** Horaires en clair (« Tous les jours, 6 h - 22 h »). */
+  hours?: string;
+  whatsapp?: string;
+  contactName?: string;
+  /** Prend les commandes dans l'application ; livre. */
+  takesOrders?: boolean;
+  delivers?: boolean;
   /** Remet les ZenCards commandées dans l'application. */
   cardPickup?: boolean;
 }
@@ -158,7 +189,7 @@ export interface Place {
 /** `Oasis AGOE 2 LIONS`, `Bonici AGOE 2 LIONS`… */
 export const placeTitle = (p: Place) => `${placeKindNames[p.kind]} ${p.name}`;
 
-export const hoursLabel = (p: Place) => (p.opensAt === 0 && p.closesAt === 24 ? '24h/24' : `${p.opensAt}h – ${p.closesAt}h`);
+export const hoursLabel = (p: Place) => p.hours ?? (p.opensAt === 0 && p.closesAt === 24 ? '24h/24' : `${p.opensAt}h – ${p.closesAt}h`);
 
 export function isOpen(p: Place, now = new Date()) {
   const h = now.getHours() + now.getMinutes() / 60;
@@ -176,9 +207,10 @@ export interface CardType {
   perks: string[];
 }
 
-export type CardOrderStatus = 'paid' | 'preparing' | 'ready' | 'withdrawn' | 'cancelled';
+export type CardOrderStatus = 'unpaid' | 'paid' | 'preparing' | 'ready' | 'withdrawn' | 'cancelled';
 
 export interface CardOrder {
+  id: number;
   ref: string;
   date: Date;
   type: CardType;
@@ -193,6 +225,9 @@ export interface CardOrder {
   status: CardOrderStatus;
   history: Partial<Record<CardOrderStatus, Date>>;
   withdrawCode: string;
+  /** Contenu du QR de retrait (quand la carte est prête). */
+  withdrawQr?: string;
+  cancelReason?: string;
 }
 
 // ---------- Panier et commandes Bonici / Daba ----------
@@ -238,6 +273,8 @@ export type FoodOrderStatus =
 
 export interface ChatMessage {
   id: number;
+  /** Nom de la personne du commerce qui a répondu. */
+  author?: string;
   fromMe: boolean;
   text?: string;
   photo?: string;
@@ -245,6 +282,7 @@ export interface ChatMessage {
 }
 
 export interface FoodOrder {
+  id: number;
   ref: string;
   date: Date;
   brand: Brand;
@@ -278,6 +316,7 @@ export interface QrLine {
 
 export interface PaymentRequest {
   code: string;
+  description?: string;
   merchant: string;
   lines: QrLine[];
   total: number;

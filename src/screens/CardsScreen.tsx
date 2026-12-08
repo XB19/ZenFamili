@@ -71,9 +71,8 @@ function PendingCard({ order }: { order: CardOrder }) {
     balance: 0,
     fuelType: '',
     transactions: [],
-    pin: '',
-    pinAttempts: 0,
     blocked: false,
+    pinSet: true,
   };
   return (
     <button

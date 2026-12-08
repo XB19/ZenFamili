@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { MdCheckCircle, MdCreditCard, MdErrorOutline, MdEvent, MdLockOutline, MdPhonelinkRing, MdTimerOff } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { errorMessage } from '../api/client';
+import * as Constants from '../data/constants';
 import type { PaymentChoice, PaymentMethod } from '../models';
 import { useNav } from '../navigation';
 import { useAppState, type AppState } from '../state/appState';
@@ -15,10 +16,8 @@ type Nav = ReturnType<typeof useNav>;
 
 const TIMEOUT_S = 180;
 
-/** Simulation de l'opérateur : confirmé après quelques secondes, refusé pour
- * un numéro qui finit par 99 (pour essayer le cas d'échec). */
-const SIM_CONFIRM_MS = 5_000;
-const SIM_FAIL_MS = 4_000;
+/** Intervalle de lecture de l'état du paiement (`GET /api/payments/{id}`). */
+const POLL_MS = 1_500;
 
 type Phase = 'waiting' | 'success' | 'failed' | 'expired';
 
@@ -60,9 +59,9 @@ export function PaymentLogo({ method, size = 52 }: { method: PaymentMethod; size
         height: size,
         flexShrink: 0,
         borderRadius: size * 0.22,
-        background: 'linear-gradient(135deg, #1AA3E8, #0072BC)',
-        color: '#F4E04D',
-        fontSize: size * 0.5,
+        background: method.badge?.background ?? 'linear-gradient(135deg, #1AA3E8, #0072BC)',
+        color: method.badge?.color ?? '#F4E04D',
+        fontSize: method.badge ? size * 0.34 : size * 0.5,
         fontWeight: 800,
         fontStyle: 'italic',
         display: 'flex',
@@ -70,7 +69,7 @@ export function PaymentLogo({ method, size = 52 }: { method: PaymentMethod; size
         justifyContent: 'center',
       }}
     >
-      C
+      {method.badge?.text ?? method.short.charAt(0)}
     </span>
   );
 }
@@ -118,7 +117,7 @@ export function PaymentSummary({ choice, onChange }: { choice: PaymentChoice; on
   );
 }
 
-/** Choix du moyen de paiement (Mixx, Flooz, Coris, Visa) puis du numéro qui paie :
+/** Choix du moyen de paiement (Mixx, Flooz, Coris, Visa, Ecobank) puis du numéro qui paie :
  * celui du compte par défaut, ou n'importe quel autre (un proche peut payer). */
 function PaymentMethodScreen(props: {
   initial: PaymentChoice;
@@ -170,7 +169,7 @@ function PaymentMethodScreen(props: {
       <div style={{ padding: '10px 16px 24px' }}>
         <div style={{ fontSize: 16.5, fontWeight: 800, padding: '4px 2px 12px' }}>Sélectionner un moyen de paiement</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', columnGap: 10, rowGap: 10 }}>
-          {MockData.paymentMethods.map((m) => {
+          {Constants.paymentMethods.map((m) => {
             const selected = m.id === method.id;
             return (
               <button
@@ -287,12 +286,14 @@ function PaymentMethodScreen(props: {
   );
 }
 
-/** « Confirmez le paiement sur votre téléphone » : attend la validation
- * mobile money (3 min au plus). `onSuccess` enchaîne sur l'écran suivant. */
+/** « Confirmez le paiement sur votre téléphone » : `start` crée le paiement au serveur
+ * (et le recrée à chaque nouvelle tentative), puis l'écran suit son état jusqu'à la
+ * confirmation de l'opérateur (3 min au plus). `onSuccess` enchaîne sur l'écran suivant. */
 export function PendingPaymentScreen(props: {
   payment: PaymentChoice;
   amount: number;
   label: string;
+  start: () => Promise<number>;
   onSuccess: () => void;
 }) {
   const state = useAppState();
@@ -300,33 +301,50 @@ export function PendingPaymentScreen(props: {
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>('waiting');
   const [left, setLeft] = useState(TIMEOUT_S);
+  const [failure, setFailure] = useState<string | null>(null);
   const done = useRef(false);
+  // Un seul paiement par tentative, même si l'effet est rejoué (StrictMode, remontage).
+  const started = useRef<{ attempt: number; request: Promise<number> } | null>(null);
 
   useEffect(() => {
     setPhase('waiting');
     setLeft(TIMEOUT_S);
-    const { payment } = props;
-    const fails = (payment.method.kind === 'card' ? payment.cardLast4 ?? '' : payment.phone).endsWith('99');
-    const result = window.setTimeout(
-      () => {
-        if (fails) {
-          setPhase('failed');
-          state.pushNotification('Paiement mobile money échoué', `${props.label} : paiement non confirmé.`);
-        } else setPhase('success');
-      },
-      fails ? SIM_FAIL_MS : SIM_CONFIRM_MS,
-    );
-    const tick = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    setFailure(null);
+    let stopped = false;
+    let poll = 0;
+    let expiresAt = Date.now() + TIMEOUT_S * 1000;
+    const tick = window.setInterval(() => setLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000))), 1000);
+    if (started.current?.attempt !== attempt) started.current = { attempt, request: props.start() };
+    started.current.request
+      .then((id) => {
+        if (stopped) return;
+        poll = window.setInterval(async () => {
+          try {
+            const p = await state.paymentStatus(id);
+            if (stopped) return;
+            expiresAt = p.expiresAt.getTime();
+            if (p.status !== 'waiting') {
+              window.clearInterval(poll);
+              if (p.failureReason) setFailure(p.failureReason);
+              setPhase(p.status);
+            }
+          } catch {
+            // connexion perdue un instant : on réessaie au tour suivant
+          }
+        }, POLL_MS);
+      })
+      .catch((e) => {
+        if (stopped) return;
+        setFailure(errorMessage(e));
+        setPhase('failed');
+      });
     return () => {
-      window.clearTimeout(result);
+      stopped = true;
+      window.clearInterval(poll);
       window.clearInterval(tick);
     };
     // Une nouvelle tentative relance la demande à l'opérateur.
   }, [attempt]);
-
-  useEffect(() => {
-    if (phase === 'waiting' && left === 0) setPhase('expired');
-  }, [left, phase]);
 
   useEffect(() => {
     if (phase !== 'success' || done.current) return;
@@ -345,7 +363,9 @@ export function PendingPaymentScreen(props: {
       text:
         props.payment.method.kind === 'card'
           ? `Validez le paiement de la ${payerLabel(props.payment)} avec le code 3-D Secure envoyé par votre banque.`
-          : `Validez la demande ${props.payment.method.name} reçue au ${payerLabel(props.payment)} avec le code secret mobile money.`,
+          : props.payment.method.id === 'ecobank'
+            ? `Validez la demande reçue dans l'application Ecobank Mobile liée au ${payerLabel(props.payment)}.`
+            : `Validez la demande ${props.payment.method.name} reçue au ${payerLabel(props.payment)} avec le code secret mobile money.`,
     },
     success: {
       icon: <MdCheckCircle size={84} color={ZenColors.success} />,
@@ -356,9 +376,10 @@ export function PendingPaymentScreen(props: {
       icon: <MdErrorOutline size={84} color={ZenColors.danger} />,
       title: 'Paiement échoué',
       text:
-        props.payment.method.kind === 'card'
+        failure ??
+        (props.payment.method.kind === 'card'
           ? "La banque n'a pas confirmé le paiement. Vérifiez votre carte puis réessayez."
-          : "L'opérateur n'a pas confirmé le paiement. Vérifiez le solde mobile money puis réessayez.",
+          : "L'opérateur n'a pas confirmé le paiement. Vérifiez le solde mobile money puis réessayez."),
     },
     expired: {
       icon: <MdTimerOff size={84} color={ZenColors.danger} />,

@@ -1,15 +1,23 @@
 # ZenFamili (React)
 
-Application ZenFamili du groupe ZENER, front uniquement, réécrite en React à partir
-de l'application Flutter `zenfamili_app`. Mêmes écrans, mêmes données de démonstration,
-mêmes couleurs, polices et images.
+Application ZenFamili du groupe ZENER, réécrite en React à partir de l'application
+Flutter `zenfamili_app` (mêmes écrans, couleurs, polices et images). Toutes ses données
+viennent du backend `backend/` : il n'y a plus de données codées en dur dans le front.
 
 ## Lancer
 
-    npm install
-    npm run dev
+1. Lancer le backend (voir `backend/README.md`, port 8390 par défaut). Pour les cartes,
+   il appelle l'API partenaire du Station Manager (`ZENER_URL`, `ZENER_PARTNER_KEY`).
+2. Lancer le front :
 
-Production : `npm run build`, puis servir le dossier `dist/`.
+       npm install
+       npm run dev
+
+L'adresse du backend se règle avec `VITE_API_URL` (par défaut `http://localhost:8390`),
+par exemple dans un fichier `.env.local` (voir `.env.example`). L'origine du front doit
+figurer dans `CORS_ORIGINS` du backend.
+
+Production : `VITE_API_URL=https://… npm run build`, puis servir le dossier `dist/`.
 
 ## Organisation
 
@@ -17,31 +25,35 @@ Production : `npm run build`, puis servir le dossier `dist/`.
 - `src/widgets/` : composants partagés (ZenCard, barre de navigation, champs, Scaffold)
 - `src/navigation.tsx` : pile d'écrans (équivalent du Navigator Flutter, branchée sur le bouton retour du navigateur)
 - `src/ui.tsx` : messages (snackbar), boîtes de dialogue et feuilles du bas
-- `src/state/appState.ts` : état en mémoire, simule le serveur
-- `src/data/mockData.ts` : données de démonstration, à remplacer par l'API
+- `src/api/client.ts` : appels à l'API (jeton, erreurs `{ code, message }` en français)
+- `src/state/appState.ts` : cache des données du serveur (catalogue, lieux, cartes, commandes,
+  adresses, notifications), relu toutes les 10 s quand un client est connecté
+- `src/data/constants.ts` : choix fixes de l'interface (pays, moyens de paiement, montants, types de pièce)
+- `src/utils/position.ts` : position du téléphone (distances), centre de Lomé par défaut
 - `src/data/legalContent.ts` : À propos, CGU, confidentialité
 - `src/config.ts` : numéros de support et lien WhatsApp à renseigner
 - `src/theme.ts` : couleurs ZENER
 
 ## Démonstration
 
-Sans backend, `src/state/appState.ts` simule le serveur. Seuls les comptes et la
-session sont gardés (localStorage) ; cartes, commandes et adresses repartent des
-données de démonstration au rechargement.
+Les données de démonstration sont créées par le backend (`DEMO_DATA=true`, base vide),
+voir `backend/README.md` :
 
-- Compte de démo : +228 90 00 00 01, mot de passe `zenfamili` (avec une ZenCard).
-- Code SMS : `123456` (affiché à l'écran à chaque envoi).
-- Code PIN des cartes : `1234` ; trois erreurs bloquent la carte.
-- Paiement QR, « Saisir le code » : `BNC9TQ3D` (1 500 F), `BNC24A7K` (6 000 F),
-  `OAS7Q2XM` (6 850 F).
-- Mobile money : confirmé après 5 s ; un numéro finissant par `99` échoue.
-- Commande de carte : en préparation après 10 s, prête au retrait après 25 s,
-  retirée (carte liée au compte) après 85 s.
-- Commande Bonici / Daba : acceptée, préparée puis livrée en moins d'une minute ;
-  refusée et remboursée si le restaurant est fermé à l'heure de la commande.
+- Client avec ZenCard : +228 90 00 00 01, mot de passe `zenfamili` (carte Club de la
+  démonstration du Station Manager, PIN `1234`) ; client sans carte : +228 90 00 00 02.
+- Code SMS : affiché à l'écran quand le backend tourne avec `OTP_EXPOSE=true`.
+- Paiements simulés (Mixx by Yas, Flooz, Coris Money, Ecobank, carte Visa / Mastercard) : confirmés après
+  `PAYMENT_SIMULATED_SECONDS` (5 s).
+- Menu et restaurants Bonici : repris du site bonici.africa refait (menus PDF d'octobre 2026, positions Google Maps),
+  migration `backend/.../V4__menu_et_restaurants_bonici.sql`. Tailles et parfums (pizza Moyenne / Grande…) choisis sur
+  la fiche du produit ; photos d'illustration dans `public/assets/images/bonici` (licence Unsplash, voir `CREDITS.md`).
+  Position de Bonici Tam Tam encore approximative.
+- Commerçants (caisse, commandes) : `bonici.agoe@zenfamili.tg`… / `zenfamili`. Une demande
+  de paiement QR créée par une caisse se paie dans « Payer par QR › Saisir le code ».
 
-La carte des lieux utilise les tuiles OpenStreetMap ; les coordonnées des lieux,
-le menu Bonici et les avantages des cartes sont provisoires (`src/data/mockData.ts`).
+Encore gardé sur le téléphone, faute d'API : réclamations, demande de certification,
+verrouillage par PIN / empreinte, carburant préféré d'une carte. Pas encore disponibles :
+transfert entre cartes, photo dans la conversation, changement de numéro de téléphone.
 
 Le code est transpilé pour Chrome 83 (WebView des émulateurs Android 11 sans
 Chrome). Ce moteur ignore l'espacement `gap` des flexbox : `src/utils/flexGap.ts`
@@ -51,4 +63,4 @@ un texte nu : dans un conteneur flex avec `gap`, entourer le texte d'un `<span>`
 ## Dépôt
 
 - À la racine : l'application ZenFamili en React (Vite, TypeScript). Elle remplace l'ancienne application Flutter.
-- `backend/` : le backend (voir `backend/README.md`). L'application React ne l'appelle pas encore : ses données viennent de `src/data/mockData.ts`.
+- `backend/` : le backend Spring Boot (voir `backend/README.md`), appelé par l'application React.

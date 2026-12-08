@@ -3,6 +3,7 @@ import { MdCancel, MdCheckCircle, MdClose, MdFlashlightOff, MdFlashlightOn, MdKe
 
 import type { PaymentRequest, ZenCard } from '../models';
 import { useLayer, useNav } from '../navigation';
+import { errorMessage } from '../api/client';
 import { useAppState, type QrPayResult } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
@@ -43,15 +44,23 @@ function ScanQrScreen() {
   const track = useRef<MediaStreamTrack | null>(null);
   const handled = useRef(false);
 
-  const handleCode = (raw: string) => {
+  const handleCode = async (raw: string) => {
     if (handled.current) return;
-    const found = state.lookupPaymentRequest(raw);
+    handled.current = true;
+    let found: Awaited<ReturnType<typeof state.lookupPaymentRequest>>;
+    try {
+      found = await state.lookupPaymentRequest(raw);
+    } catch (e) {
+      handled.current = false;
+      ui.showMessage(errorMessage(e));
+      return;
+    }
     if (found === 'unknown') {
+      handled.current = false;
       ui.showMessage('Code inconnu. Vérifiez le code affiché à la caisse.');
       return;
     }
-    handled.current = true;
-    if (found === 'paid') nav.push(<QrResultScreen result={{ ok: false, reason: 'paid' }} retrySteps={1} />);
+    if (found === 'paid' || found === 'expired') nav.push(<QrResultScreen result={{ ok: false, reason: found }} retrySteps={1} />);
     else nav.push(<ConfirmQrScreen request={found} />);
   };
 
@@ -221,7 +230,7 @@ function ConfirmQrScreen({ request }: { request: PaymentRequest }) {
     if (!ensureOnline(ui)) return;
     const pin = await askPin(ui, card, { amount: request.total, label: request.merchant });
     if (!pin) return;
-    const result: QrPayResult = pin === 'ok' ? state.payQr(card, request) : { ok: false, reason: pin === 'blocked' ? 'blocked' : 'wrongPin' };
+    const result: QrPayResult = await state.payQr(card, request, pin);
     nav.push(<QrResultScreen result={result} request={request} retrySteps={1} />);
   };
 
@@ -254,6 +263,11 @@ function ConfirmQrScreen({ request }: { request: PaymentRequest }) {
             {expired ? 'La demande a expiré : scannez un nouveau QR.' : `Expire dans ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
           </div>
         </Panel>
+        {request.lines.length === 0 && request.description && (
+          <Panel title="Détail">
+            <div style={{ fontSize: 15 }}>{request.description}</div>
+          </Panel>
+        )}
         {request.lines.length > 0 && (
           <Panel title="Détail">
             {request.lines.map((l) => (
@@ -291,6 +305,7 @@ const refusals: Record<Exclude<QrPayResult, { ok: true }>['reason'], string> = {
   blocked: 'Carte bloquée. Contactez le support ZenFamili.',
   expired: 'La demande de paiement a expiré.',
   paid: 'Cette demande a déjà été payée.',
+  other: "Le paiement n'a pas abouti.",
 };
 
 function QrResultScreen(props: { result: QrPayResult; request?: PaymentRequest; retrySteps: number }) {
@@ -307,7 +322,7 @@ function QrResultScreen(props: { result: QrPayResult; request?: PaymentRequest; 
           <div style={{ height: 14 }} />
           <div style={{ fontSize: 23, fontWeight: 700 }}>Paiement refusé</div>
           <div style={{ height: 8 }} />
-          <div style={{ fontSize: 16, color: ZenColors.inkSoft }}>{refusals[result.reason]}</div>
+          <div style={{ fontSize: 16, color: ZenColors.inkSoft }}>{result.message ?? refusals[result.reason]}</div>
           {request && (
             <div style={{ fontSize: 15, marginTop: 6 }}>
               {request.merchant} · {money(request.total)} XOF

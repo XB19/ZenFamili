@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { MdBackspace, MdCreditCard, MdFingerprint } from 'react-icons/md';
+import { MdBackspace, MdCreditCard, MdLockOutline } from 'react-icons/md';
+
+import { errorCode, errorMessage } from '../api/client';
 
 import type { ZenCard } from '../models';
 import { useNav } from '../navigation';
-import { appState, useAppState, type PinResult } from '../state/appState';
+import { appState, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, spacedCardNumber } from '../utils/format';
@@ -16,21 +18,37 @@ import { OrderCardScreen } from './CardOrderScreens';
 type Ui = ReturnType<typeof useUi>;
 type Nav = ReturnType<typeof useNav>;
 
+/** Numéros du Station Manager : 12 chiffres (cartes à puce) à 20 (anciennes cartes). */
+const MIN_NUMBER_LENGTH = 12;
 const NUMBER_LENGTH = 20;
 const PIN_LENGTH = 4;
 
 export function AddCardSheet({ close }: { close: () => void }) {
   const ui = useUi();
   const [number, setNumber] = useState('');
+  const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const submit = () => {
-    if (number.length !== NUMBER_LENGTH) {
-      setError(`Le numéro comporte ${NUMBER_LENGTH} chiffres`);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (number.length < MIN_NUMBER_LENGTH) {
+      setError(`Saisissez le numéro imprimé sur la carte (${MIN_NUMBER_LENGTH} chiffres au moins).`);
       return;
     }
-    appState.addCard(number);
-    close();
-    ui.showMessage('ZenCard ajoutée.');
+    if (pin.length !== PIN_LENGTH) {
+      setError('Saisissez le code PIN de la carte (4 chiffres).');
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      await appState.addCard(number, pin);
+      close();
+      ui.showMessage('ZenCard ajoutée.');
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <form
@@ -49,12 +67,23 @@ export function AddCardSheet({ close }: { close: () => void }) {
         digitsOnly
         maxLength={NUMBER_LENGTH}
         icon={<MdCreditCard size={24} color={ZenColors.blue} />}
-        error={error}
         textStyle={{ fontWeight: 400, color: ZenColors.ink }}
         autoFocus
       />
+      <div style={{ height: 12 }} />
+      <ZenField
+        hint="Code PIN de la carte"
+        value={pin}
+        onChange={setPin}
+        digitsOnly
+        secret
+        maxLength={PIN_LENGTH}
+        icon={<MdLockOutline size={24} color={ZenColors.blue} />}
+        error={error}
+        textStyle={{ fontWeight: 400, color: ZenColors.ink }}
+      />
       <div style={{ height: 16 }} />
-      <PrimaryButton label="Ajouter" onClick={submit} />
+      <PrimaryButton label={busy ? 'Vérification…' : 'Ajouter'} onClick={submit} />
     </form>
   );
 }
@@ -137,33 +166,61 @@ export async function pickCard(ui: Ui, cards: ZenCard[]): Promise<ZenCard | unde
   ));
 }
 
-/** Code PIN de la carte (ou empreinte si activée) avant toute dépense. */
-export async function askPin(ui: Ui, card: ZenCard, opts: { amount: number; label: string }): Promise<PinResult | undefined> {
-  if (card.blocked) return 'blocked';
-  return ui.showSheet<PinResult>((close) => <PinSheet card={card} amount={opts.amount} label={opts.label} close={close} />);
+/** Code PIN de la carte avant toute dépense : renvoie le code saisi (vérifié par le serveur
+ * avec la dépense), ou `undefined` si le client annule ou si la carte est bloquée. */
+export async function askPin(ui: Ui, card: ZenCard, opts: { amount: number; label: string }): Promise<string | undefined> {
+  if (card.blocked) {
+    ui.showMessage('Carte bloquée. Contactez le support ZenFamili.');
+    return undefined;
+  }
+  if (!card.pinSet) return choosePin(ui, card);
+  return ui.showSheet<string>((close) => <PinSheet card={card} amount={opts.amount} label={opts.label} close={close} />);
 }
 
-/** Message après un PIN refusé (achats et commandes). */
-export function pinRefusedMessage(ui: Ui, card: ZenCard, result: PinResult) {
-  if (result === 'blocked') ui.showMessage('Carte bloquée après trop de codes PIN incorrects. Contactez le support.');
-  else ui.showMessage(`Code PIN incorrect. Il vous reste ${3 - card.pinAttempts} essai(s).`);
+/** Carte remise sans code PIN : le client le choisit (deux fois) avant sa première dépense. */
+async function choosePin(ui: Ui, card: ZenCard): Promise<string | undefined> {
+  const first = await ui.showSheet<string>((close) => <PinSheet card={card} title="Choisissez le code PIN de la carte" close={close} />);
+  if (!first) return undefined;
+  const again = await ui.showSheet<string>((close) => <PinSheet card={card} title="Confirmez le code PIN" close={close} />);
+  if (!again) return undefined;
+  if (again !== first) {
+    ui.showMessage('Les deux codes ne correspondent pas.');
+    return undefined;
+  }
+  try {
+    await appState.setCardPin(card, first);
+  } catch (e) {
+    ui.showMessage(errorMessage(e));
+    return undefined;
+  }
+  ui.showMessage('Code PIN enregistré.');
+  return first;
 }
 
-function PinSheet(props: { card: ZenCard; amount: number; label: string; close: (r?: PinResult) => void }) {
-  const state = useAppState();
+/** Message après une dépense refusée (PIN, solde, plafond, carte bloquée…). */
+export function cardRefusedMessage(ui: Ui, e: unknown) {
+  const code = errorCode(e);
+  if (code === 'PIN_INCORRECT') ui.showMessage('Code PIN incorrect.');
+  else if (code === 'SOLDE_INSUFFISANT') ui.showMessage('Solde insuffisant. Rechargez votre ZenCard.');
+  else ui.showMessage(errorMessage(e));
+}
+
+function PinSheet(props: { card: ZenCard; amount?: number; label?: string; title?: string; close: (pin?: string) => void }) {
   const [pin, setPin] = useState('');
   const type = (digit: string) => {
     const next = (pin + digit).slice(0, PIN_LENGTH);
     setPin(next);
-    if (next.length === PIN_LENGTH) window.setTimeout(() => props.close(state.verifyPin(props.card, next)), 150);
+    if (next.length === PIN_LENGTH) window.setTimeout(() => props.close(next), 150);
   };
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
   return (
     <div style={{ padding: '22px 20px 18px' }}>
-      <div style={{ textAlign: 'center', fontSize: 20, fontWeight: 700 }}>Code PIN de la carte</div>
-      <div style={{ textAlign: 'center', fontSize: 15, color: ZenColors.inkSoft, marginTop: 4 }}>
-        {props.label} · <strong style={{ color: ZenColors.blue }}>{money(props.amount)} XOF</strong>
-      </div>
+      <div style={{ textAlign: 'center', fontSize: 20, fontWeight: 700 }}>{props.title ?? 'Code PIN de la carte'}</div>
+      {props.amount != null && (
+        <div style={{ textAlign: 'center', fontSize: 15, color: ZenColors.inkSoft, marginTop: 4 }}>
+          {props.label} · <strong style={{ color: ZenColors.blue }}>{money(props.amount)} XOF</strong>
+        </div>
+      )}
       <div style={{ textAlign: 'center', fontSize: 13, color: '#6E6E6E', marginTop: 2 }}>
         Carte {spacedCardNumber(props.card.number).slice(-9)}
       </div>
@@ -180,13 +237,8 @@ function PinSheet(props: { card: ZenCard; amount: number; label: string; close: 
             {k}
           </button>
         ))}
-        {state.fingerprintLock ? (
-          <button type="button" aria-label="Utiliser l'empreinte" onClick={() => props.close('ok')}>
-            <MdFingerprint size={30} color={ZenColors.blue} />
-          </button>
-        ) : (
-          <span />
-        )}
+        {/* L'empreinte ne remplace pas encore le PIN : le serveur le vérifie à chaque dépense. */}
+        <span />
         <button type="button" onClick={() => type('0')}>
           0
         </button>

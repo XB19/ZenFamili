@@ -14,6 +14,8 @@ import tg.zener.famili.security.Auth;
  * Catalogue (Nos produits) et lieux (onglet Stations), consultables sans connexion.
  * Une catégorie a un parcours : ACHAT (acheter, payé par carte), REPAS (panier Bonici / Daba, livraison ou retrait)
  * ou CARTE (commande de ZenCard). Certaines catégories ont des sous-catégories (marques, menu Bonici).
+ * Un produit peut avoir des variantes (tailles, parfums) : produits enfants à leur prix, renvoyés dans variants ; c'est
+ * la variante qui se commande. place_codes : lieux qui servent le produit (NULL = tous).
  */
 @RestController
 public class CatalogController {
@@ -21,12 +23,14 @@ public class CatalogController {
     private static final String CATEGORY = """
             \sSELECT c.id, c.code, c.name, c.subtitle, c.image, c.flow, c.place_kind, c.sort,
                    (SELECT count(*) FROM category s WHERE s.parent_id = c.id AND s.active) AS children,
-                   (SELECT count(*) FROM product p WHERE p.category_id = c.id AND p.active) AS products
+                   (SELECT count(*) FROM product p WHERE p.category_id = c.id AND p.active AND p.parent_id IS NULL) AS products
             FROM category c""";
 
     private static final String PRODUCT = """
-            \sSELECT p.id, p.name, p.subtitle, p.description, p.price, p.unit, p.images, p.variable_price,
-                   c.code AS category_code, c.name AS category_name, c.flow, c.place_kind
+            \sSELECT p.id, p.name, p.subtitle, p.description, p.price, p.unit, p.images, p.variable_price, p.parent_id, p.variant,
+                   p.place_codes, c.code AS category_code, c.name AS category_name, c.flow, c.place_kind,
+                   (SELECT coalesce(json_agg(json_build_object('id', v.id, 'label', v.variant, 'price', v.price) ORDER BY v.sort, v.id), '[]')
+                    FROM product v WHERE v.parent_id = p.id AND v.active) AS variants
             FROM product p JOIN category c ON c.id = p.category_id""";
 
     private final Db db;
@@ -49,7 +53,7 @@ public class CatalogController {
                 \sSELECT p.code, p.name FROM category p JOIN category c ON c.parent_id = p.id WHERE c.code = :c""", Db.p("c", code)));
         c.put("subcategories", db.list(CATEGORY + " WHERE c.parent_id = :id AND c.active ORDER BY c.sort", Db.p("id", c.get("id"))));
         c.put("items", db.list(PRODUCT + """
-                 \sWHERE c.code = :c AND p.active
+                 \sWHERE c.code = :c AND p.active AND p.parent_id IS NULL
                    AND (CAST(:q AS text) IS NULL OR p.name ILIKE '%' || :q || '%' OR p.subtitle ILIKE '%' || :q || '%')
                 ORDER BY p.sort, p.name""", Db.p("c", code, "q", q == null || q.isBlank() ? null : q.trim())));
         return c;
@@ -67,7 +71,8 @@ public class CatalogController {
             throw new ApiException("Saisissez au moins 2 caractères");
         }
         return db.list(PRODUCT + """
-                 \sWHERE p.active AND c.active AND (p.name ILIKE '%' || :q || '%' OR p.subtitle ILIKE '%' || :q || '%'
+                 \sWHERE p.active AND c.active AND p.parent_id IS NULL AND (p.name ILIKE '%' || :q || '%' OR p.subtitle ILIKE '%' || :q || '%'
+                   OR EXISTS (SELECT 1 FROM product v WHERE v.parent_id = p.id AND v.active AND v.variant ILIKE '%' || :q || '%')
                    OR c.name ILIKE '%' || :q || '%') ORDER BY c.sort, p.sort LIMIT 50""", Db.p("q", q.trim()));
     }
 

@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { MdReceiptLong } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
 import { brandNames, placeTitle, type Order } from '../models';
 import { useNav } from '../navigation';
-import { foodStatusLabel, useAppState, type AppState } from '../state/appState';
+import { appState, foodStatusLabel, useAppState, type AppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { dateTimeLabel, money, spacedCardNumber } from '../utils/format';
@@ -113,7 +112,7 @@ function EmptyOrders({ filter }: { filter: Filter }) {
         ? {
             label: 'Voir les restaurants',
             run: () => {
-              const bonici = MockData.categories.find((c) => c.brand === 'bonici');
+              const bonici = appState.categories.find((c) => c.brand === 'bonici');
               if (bonici) openCategory(nav, bonici);
             },
           }

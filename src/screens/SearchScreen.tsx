@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { MdArrowBack, MdChevronRight, MdClose, MdSearch } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
 import { placeTitle, type Brand, type Product } from '../models';
 import { useNav } from '../navigation';
+import { appState, useAppState } from '../state/appState';
 import { softShadow, ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money } from '../utils/format';
@@ -22,7 +22,7 @@ interface Found {
 
 /** Tous les produits du catalogue, avec leur catégorie. */
 function allProducts(): Found[] {
-  return MockData.categories.flatMap((c) => [
+  return appState.categories.flatMap((c) => [
     ...c.products.map((product) => ({ product, brand: c.brand, where: c.title })),
     ...(c.subcategories ?? []).flatMap((s) => s.products.map((product) => ({ product, brand: c.brand, where: `${c.title} · ${s.title}` }))),
   ]);
@@ -31,13 +31,14 @@ function allProducts(): Found[] {
 const suggestions = ['Carburant', 'Gaz', 'Pizza', 'Poulet', 'Oasis'];
 
 export function SearchScreen() {
+  useAppState();
   const nav = useNav();
   const ui = useUi();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const products = q ? allProducts().filter((f) => `${f.product.name} ${f.product.subtitle} ${f.where}`.toLowerCase().includes(q)) : [];
-  const categories = q ? MockData.categories.filter((c) => `${c.title} ${c.subtitle}`.toLowerCase().includes(q)) : [];
-  const places = q ? MockData.places.filter((p) => `${placeTitle(p)} ${p.city}`.toLowerCase().includes(q)) : [];
+  const categories = q ? appState.categories.filter((c) => `${c.title} ${c.subtitle}`.toLowerCase().includes(q)) : [];
+  const places = q ? appState.places.filter((p) => `${placeTitle(p)} ${p.city}`.toLowerCase().includes(q)) : [];
   const none = q && products.length + categories.length + places.length === 0;
 
   return (

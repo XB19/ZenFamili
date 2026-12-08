@@ -1,7 +1,7 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { MdArrowDropDown, MdCheck, MdFastfood, MdPhoneIphone } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import * as Constants from '../data/constants';
 import { ZenColors } from '../theme';
 import { dateTimeLabel } from '../utils/format';
 
@@ -71,7 +71,7 @@ export function PhoneField(props: {
             onChange={(e) => props.onDial(e.target.value)}
             style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
           >
-            {MockData.countries.map((c) => (
+            {Constants.countries.map((c) => (
               <option key={c.dial} value={c.dial}>
                 {c.dial} {c.name}
               </option>

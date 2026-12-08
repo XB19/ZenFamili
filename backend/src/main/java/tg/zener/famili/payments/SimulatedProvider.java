@@ -17,7 +17,7 @@ public class SimulatedProvider implements MobileMoneyProvider {
 
     @Override
     public String request(long paymentId, String provider, String phone, long amount, String label) {
-        String ref = (provider.equals("MOOV") ? "MOOV-" : "MIXX-") + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String ref = provider + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         log.info("Paiement simulé {} : {} F demandés au {} ({}) · {}", ref, amount, phone, provider, label);
         return ref;
     }

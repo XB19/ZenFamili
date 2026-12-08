@@ -44,7 +44,10 @@ Mot de passe de tous les comptes : `zenfamili`.
 - Client sans carte (pour commander une ZenCard) : `+22890000002`.
 - Commerçants : `bonici.agoe@zenfamili.tg`, `daba.agoe@zenfamili.tg`, `oasis.agoe@zenfamili.tg` (remise des cartes), `siege@zenfamili.tg`.
 - Caisses (paiement par QR) : `X-Terminal-Code: <code du lieu>` + `X-Terminal-Key: demo-<code en minuscules>`, ex. `BONICI-AGOE-2-LIONS` / `demo-bonici-agoe-2-lions`.
-- Mobile money simulé : un numéro qui finit par `99` voit son paiement refusé.
+- Mobile money simulé (MIXX, MOOV, CORIS, ECOBANK, VISA) : un numéro qui finit par `99` voit son paiement refusé.
+- Menu Bonici (V4) : un produit à variantes (tailles, parfums) a des produits enfants (`parent_id`, `variant`) renvoyés
+  dans `variants` ; c'est l'enfant qui se commande (le parent est refusé : `VARIANTE_REQUISE`). `place_codes` limite les
+  restaurants qui servent un produit (Red Bull : Aného, Kara, Ramatou ; sinon `PRODUIT_NON_SERVI`).
 - Les positions GPS des lieux (`V2__catalogue_lieux.sql`) sont **approximatives** : à remplacer avant la mise en service.
 
 ## API

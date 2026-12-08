@@ -1,11 +1,12 @@
 import { QRCodeCanvas } from 'qrcode.react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MdBadge, MdCheckCircle, MdOutlineInfo, MdPersonOutline } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { errorMessage } from '../api/client';
+import * as Constants from '../data/constants';
 import { hoursLabel, placeTitle, type CardOrder, type CardOrderStatus, type CardType, type Place } from '../models';
 import { useNav } from '../navigation';
-import { useAppState } from '../state/appState';
+import { appState, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money } from '../utils/format';
@@ -15,7 +16,7 @@ import { BottomAction, confirmDialog, ZenField } from '../widgets/common';
 import { fullPhone, InfoRow, Panel, PhoneField, PHONE_LENGTH, Radio, SelectField, StatusPill, StepTimeline, type Tone } from '../widgets/kit';
 import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
-import { choosePayment, payerLabel, PaymentSummary, PendingPaymentScreen } from './MobileMoneyScreen';
+import { choosePayment, PaymentSummary, PendingPaymentScreen } from './MobileMoneyScreen';
 import { MapToggle, PlaceActions, PlaceDetails, PlaceRow, PlacesMap } from './PlaceViews';
 
 const STEP_COUNT = 4;
@@ -49,18 +50,36 @@ function StepHeader({ step, title }: { step: number; title: string }) {
 
 /** 1. Choix de la carte. */
 export function OrderCardScreen() {
+  const state = useAppState();
   const nav = useNav();
-  const [type, setType] = useState<CardType>(MockData.cardTypes[0]);
+  const ui = useUi();
+  const [picked, setPicked] = useState<CardType | undefined>();
+  const [error, setError] = useState<string | null>(null);
+  const type = picked ?? state.cardTypes[0];
+  // Types et prix du Station Manager, relus à chaque commande.
+  useEffect(() => {
+    appState.loadCardTypes().catch((e) => setError(errorMessage(e)));
+  }, []);
+  const next = () => {
+    if (!type) {
+      ui.showMessage(error ?? 'Types de carte en cours de chargement…');
+      return;
+    }
+    if (state.pendingCardOrders.length > 0) {
+      ui.showMessage('Vous avez déjà une carte commandée en cours.');
+      return;
+    }
+    nav.push(<HolderScreen draft={{ type }} />);
+  };
   return (
-    <Scaffold
-      title="Commander une ZenCard"
-      background={ZenColors.page}
-      bottom={<BottomAction label="Continuer" onClick={() => nav.push(<HolderScreen draft={{ type }} />)} />}
-    >
+    <Scaffold title="Commander une ZenCard" background={ZenColors.page} bottom={<BottomAction label="Continuer" onClick={next} />}>
       <StepHeader step={1} title="Choisissez votre carte" />
       <div style={{ padding: '0 14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {MockData.cardTypes.map((t) => {
-          const selected = t.id === type.id;
+        {state.cardTypes.length === 0 && (
+          <div style={{ padding: 16, textAlign: 'center', color: error ? ZenColors.danger : ZenColors.inkSoft }}>{error ?? 'Chargement des cartes…'}</div>
+        )}
+        {state.cardTypes.map((t) => {
+          const selected = t.id === type?.id;
           return (
             <button
               key={t.id}
@@ -68,7 +87,7 @@ export function OrderCardScreen() {
               role="radio"
               aria-checked={selected}
               className="tappable"
-              onClick={() => setType(t)}
+              onClick={() => setPicked(t)}
               style={{
                 textAlign: 'left',
                 background: '#fff',
@@ -149,7 +168,7 @@ function HolderScreen({ draft }: { draft: Draft }) {
         <SelectField
           label="Type de pièce d'identité"
           value={idType}
-          options={MockData.idTypes.map((t) => ({ value: t, label: t }))}
+          options={Constants.idTypes.map((t) => ({ value: t, label: t }))}
           onChange={setIdType}
           error={errors.idType}
         />
@@ -167,7 +186,7 @@ function HolderScreen({ draft }: { draft: Draft }) {
 function PickupScreen({ draft }: { draft: Draft }) {
   const nav = useNav();
   const ui = useUi();
-  const points = MockData.places.filter((p) => p.cardPickup);
+  const points = appState.places.filter((p) => p.cardPickup);
   const [selected, setSelected] = useState<Place | null>(null);
   const [map, setMap] = useState(false);
   const next = () => {
@@ -227,24 +246,31 @@ function CardOrderRecapScreen({ draft }: { draft: Draft }) {
       choosePayment(nav, state);
       return;
     }
-    const from = payerLabel(payment);
+    // Première tentative : la commande est créée avec son paiement ; ensuite, nouveau paiement de la même commande.
+    let order: { orderId: number; ref: string } | null = null;
+    const start = async () => {
+      if (order) return state.payCardOrder(order.orderId, payment);
+      const created = await state.placeCardOrder({
+        type,
+        holderName: draft.holderName!,
+        holderPhone: fullPhone(draft.holderDial!, draft.holderPhone!),
+        idType: draft.idType!,
+        idNumber: draft.idNumber!,
+        pickup,
+        payment,
+      });
+      order = created;
+      return created.paymentId;
+    };
     nav.push(
       <PendingPaymentScreen
         payment={payment}
         amount={total}
         label={type.name}
-        onSuccess={() => {
-          const order = state.placeCardOrder({
-            type,
-            holderName: draft.holderName!,
-            holderPhone: fullPhone(draft.holderDial!, draft.holderPhone!),
-            idType: draft.idType!,
-            idNumber: draft.idNumber!,
-            pickup,
-            paidWith: payment.method.name,
-            paidFrom: from,
-          });
-          nav.popToRootAndPush(<CardOrderTrackingScreen orderRef={order.ref} />);
+        start={start}
+        onSuccess={async () => {
+          await state.reloadCardOrders().catch(() => undefined);
+          if (order) nav.popToRootAndPush(<CardOrderTrackingScreen orderRef={order.ref} />);
         }}
       />,
     );
@@ -289,6 +315,8 @@ const cardSteps: { status: CardOrderStatus; label: string }[] = [
 
 export function cardOrderStatus(order: CardOrder): { label: string; tone: Tone } {
   switch (order.status) {
+    case 'unpaid':
+      return { label: 'À payer', tone: 'orange' };
     case 'paid':
       return { label: 'Payée', tone: 'blue' };
     case 'preparing':
@@ -331,8 +359,12 @@ export function CardOrderTrackingScreen({ orderRef }: { orderRef: string }) {
       destructive: true,
     });
     if (!ok) return;
-    if (state.cancelCardOrder(order)) ui.showMessage('Commande annulée. Remboursement en cours.');
-    else ui.showMessage('La carte est déjà en préparation : annulation impossible.');
+    try {
+      await state.cancelCardOrder(order);
+      ui.showMessage('Commande annulée. Remboursement en cours.');
+    } catch (e) {
+      ui.showMessage(errorMessage(e));
+    }
   };
 
   return (
@@ -380,7 +412,7 @@ export function CardOrderTrackingScreen({ orderRef }: { orderRef: string }) {
             <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: 8, color: ZenColors.blue }}>{order.withdrawCode}</div>
             <div style={{ height: 10 }} />
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <QRCodeCanvas value={`ZENCARD:${order.ref}:${order.withdrawCode}`} size={180} marginSize={2} />
+              <QRCodeCanvas value={order.withdrawQr ?? `zenfamili://retrait/${order.ref}/${order.withdrawCode}`} size={180} marginSize={2} />
             </div>
             <div style={{ height: 10 }} />
             <div style={{ fontSize: 14.5 }}>

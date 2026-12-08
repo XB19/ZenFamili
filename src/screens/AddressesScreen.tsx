@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { MdAddLocationAlt, MdDeleteOutline, MdEdit, MdHome, MdOutlineLocationCity, MdOutlinePlace, MdStar, MdStarBorder } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { errorMessage } from '../api/client';
+import { userPosition } from '../utils/position';
 import type { Address } from '../models';
 import { useNav } from '../navigation';
 import { useAppState } from '../state/appState';
@@ -22,7 +23,7 @@ export function MyAddressesScreen() {
 
   const remove = async (a: Address) => {
     const ok = await confirmDialog(ui, { title: "Supprimer l'adresse", message: `« ${a.name} » sera supprimée.`, action: 'Supprimer', destructive: true });
-    if (ok) state.removeAddress(a);
+    if (ok) state.removeAddress(a).catch((e) => ui.showMessage(errorMessage(e)));
   };
 
   return (
@@ -53,7 +54,7 @@ export function MyAddressesScreen() {
                 <div style={{ fontSize: 14.5, color: ZenColors.inkSoft }}>{a.district}</div>
                 <div style={{ fontSize: 13.5, color: '#6E6E6E' }}>{a.landmark}</div>
               </div>
-              <IconButton label={a.isDefault ? 'Adresse par défaut' : 'Choisir par défaut'} color={ZenColors.blue} onClick={() => state.setDefaultAddress(a)}>
+              <IconButton label={a.isDefault ? 'Adresse par défaut' : 'Choisir par défaut'} color={ZenColors.blue} onClick={() => state.setDefaultAddress(a).catch((e) => ui.showMessage(errorMessage(e)))}>
                 {a.isDefault ? <MdStar size={24} /> : <MdStarBorder size={24} />}
               </IconButton>
               <IconButton label="Modifier" color={ZenColors.blue} onClick={() => nav.push(<AddressFormScreen address={a} onDone={() => ui.showMessage('Adresse modifiée.')} />)}>
@@ -84,11 +85,11 @@ export function AddressFormScreen(props: { address?: Address; offerSave?: boolea
   const [landmark, setLandmark] = useState(existing?.landmark ?? '');
   const [dial, setDial] = useState(existing ? existing.phone.split(' ')[0] : (account?.dial ?? '+228'));
   const [phone, setPhone] = useState(existing ? existing.phone.split(' ').slice(1).join('') : (account?.phone ?? ''));
-  const [pin, setPin] = useState(existing ? { lat: existing.lat, lng: existing.lng } : MockData.userPosition);
+  const [pin, setPin] = useState(existing ? { lat: existing.lat, lng: existing.lng } : userPosition());
   const [save, setSave] = useState(true);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
-  const submit = () => {
+  const submit = async () => {
     const e = {
       name: name.trim() === '' ? 'Donnez un nom à cette adresse' : undefined,
       district: district.trim() === '' ? 'Renseignez le quartier' : undefined,
@@ -102,14 +103,21 @@ export function AddressFormScreen(props: { address?: Address; offerSave?: boolea
     }
     const values = { name: name.trim(), district: district.trim(), landmark: landmark.trim(), phone: fullPhone(dial, phone), ...pin };
     const keep = !props.offerSave || save;
-    const address = keep ? state.saveAddress(values, existing) : { ...values, id: -Date.now(), isDefault: false };
+    let address: Address;
+    try {
+      // Adresse non enregistrée : identifiant négatif, envoyée telle quelle avec la commande.
+      address = keep ? await state.saveAddress(values, existing) : { ...values, id: -Date.now(), isDefault: false };
+    } catch (err) {
+      ui.showMessage(errorMessage(err));
+      return;
+    }
     nav.pop();
     props.onDone(address, keep);
   };
 
   return (
     <Scaffold title={existing ? "Modifier l'adresse" : 'Nouvelle adresse'} bottom={<BottomAction label="Valider l'adresse" onClick={submit} />}>
-      <MapView pin={pin} user={MockData.userPosition} markers={[]} onTap={setPin} style={{ height: 230, flexShrink: 0 }} />
+      <MapView pin={pin} user={userPosition()} markers={[]} onTap={setPin} style={{ height: 230, flexShrink: 0 }} />
       <div style={{ padding: '6px 16px', fontSize: 13.5, color: '#6E6E6E' }}>Touchez la carte pour placer le repère sur votre porte.</div>
       <div style={{ padding: '6px 16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Chips

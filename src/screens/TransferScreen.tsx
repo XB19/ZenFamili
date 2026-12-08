@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { MdAbc, MdCreditCard, MdOutlinePayments, MdPerson } from 'react-icons/md';
 
+import { errorMessage } from '../api/client';
 import type { ZenCard } from '../models';
 import { useNav } from '../navigation';
-import { useAppState } from '../state/appState';
+import { useAppState, useLiveCard } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, tryParseInt } from '../utils/format';
@@ -11,7 +12,8 @@ import { BottomAction, OutlinedPanel, ScaleDown, showSuccessSheet, ZenField } fr
 import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
 
-export function TransferScreen({ card }: { card: ZenCard }) {
+export function TransferScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
@@ -28,8 +30,10 @@ export function TransferScreen({ card }: { card: ZenCard }) {
     };
     setErrors(next);
     if (next.amount || next.target) return;
-    if (!state.transfer(card, value, target)) {
-      ui.showMessage('Solde insuffisant.');
+    try {
+      await state.transfer(card, value, target);
+    } catch (e) {
+      ui.showMessage(errorMessage(e));
       return;
     }
     await showSuccessSheet(ui, {

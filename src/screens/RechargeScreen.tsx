@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { MdOutlinePin } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import * as Constants from '../data/constants';
 import type { ZenCard } from '../models';
 import { useNav } from '../navigation';
-import { useAppState } from '../state/appState';
+import { useAppState, useLiveCard } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, spacedCardNumber } from '../utils/format';
@@ -14,7 +14,8 @@ import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
 import { choosePayment, PaymentSummary, PendingPaymentScreen } from './MobileMoneyScreen';
 
-export function RechargeScreen({ card }: { card: ZenCard }) {
+export function RechargeScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
@@ -27,16 +28,22 @@ export function RechargeScreen({ card }: { card: ZenCard }) {
       ui.showMessage('Saisissez un montant.');
       return;
     }
+    if (value < 500) {
+      ui.showMessage('Recharge de 500 F minimum.');
+      return;
+    }
     if (!ensureOnline(ui)) return;
     nav.push(
       <PendingPaymentScreen
         payment={payment}
         amount={value}
         label="Recharge ZenCard"
+        start={() => state.recharge(card, value, payment)}
         onSuccess={() => {
-          state.recharge(card, value);
           nav.popN(2);
-          ui.showMessage(`Recharge effectuée : ${money(value)} XOF ajoutés à votre ZenCard.`);
+          ui.showMessage(`Paiement reçu : ${money(value)} XOF seront crédités sur votre ZenCard dans un instant.`);
+          // La carte est créditée par le serveur à la confirmation du paiement.
+          window.setTimeout(() => state.refreshCards().catch(() => undefined), 2500);
         }}
       />,
     );
@@ -84,7 +91,7 @@ export function RechargeScreen({ card }: { card: ZenCard }) {
           <SectionTitle>Selectionner un montant</SectionTitle>
           <div style={{ height: 12 }} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', columnGap: 16, rowGap: 12 }}>
-            {MockData.presetAmounts.map((a) => {
+            {Constants.presetAmounts.map((a) => {
               const selected = a === value;
               return (
                 <button

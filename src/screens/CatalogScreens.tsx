@@ -13,7 +13,7 @@ import {
   MdRemove,
 } from 'react-icons/md';
 
-import type { Brand, Category, Product, Subcategory, ZenCard } from '../models';
+import { type Brand, type Category, type Product, type ProductVariant, type Subcategory, type ZenCard, variantProduct } from '../models';
 import { useNav } from '../navigation';
 import { ORDERS_TAB, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
@@ -37,9 +37,13 @@ import { ZenCardThumbnail } from '../widgets/ZenCardView';
 import { OrderCardScreen } from './CardOrderScreens';
 import { CartFab, confirmBrand } from './FoodOrderScreens';
 import { CategoryGrid } from './HomeScreen';
-import { askPin, pickCard, pinRefusedMessage, usePaymentGuard } from './PaymentSheets';
+import { askPin, cardRefusedMessage, pickCard, usePaymentGuard } from './PaymentSheets';
 
-const priceLabel = (p: Product) => `${money(p.price)} XOF${p.unit == null ? '' : ` / ${p.unit}`}`;
+const priceLabel = (p: Product) => {
+  const prices = p.variants?.map((v) => v.price) ?? [];
+  const from = prices.length > 0 && Math.max(...prices) > Math.min(...prices) ? 'Dès ' : '';
+  return `${from}${money(p.price)} XOF${p.unit == null ? '' : ` / ${p.unit}`}`;
+};
 
 export function AllCategoriesScreen() {
   return (
@@ -102,7 +106,7 @@ export function CategoryScreen(props: { title: string; subtitle?: string; produc
         return (
           <div style={{ padding: `8px 16px ${props.brand ? 100 : 24}px`, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {products.map((p) => (
-              <ProductTile key={p.name} product={p} brand={props.brand} />
+              <ProductTile key={p.id} product={p} brand={props.brand} />
             ))}
           </div>
         );
@@ -142,7 +146,9 @@ function ProductTile({ product, brand }: { product: Product; brand?: Brand }) {
   );
 }
 
-export function ProductScreen({ product, brand }: { product: Product; brand?: Brand }) {
+export function ProductScreen({ product: base, brand }: { product: Product; brand?: Brand }) {
+  const [variant, setVariant] = useState<ProductVariant | undefined>(base.variants?.[0]);
+  const product = variant ? variantProduct(base, variant) : base;
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
@@ -224,7 +230,7 @@ export function ProductScreen({ product, brand }: { product: Product; brand?: Br
           </span>
         </div>
         <div style={{ height: 22 }} />
-        <div style={{ fontSize: 23, fontWeight: 600, color: ZenColors.blue }}>{product.name}</div>
+        <div style={{ fontSize: 23, fontWeight: 600, color: ZenColors.blue }}>{base.name}</div>
         <div style={{ height: 12 }} />
         <div style={{ paddingLeft: 6, fontSize: 31, fontWeight: 700 }}>{free ? `${money(unitPrice)} XOF` : priceLabel(product)}</div>
         <div style={{ height: 18 }} />
@@ -232,6 +238,42 @@ export function ProductScreen({ product, brand }: { product: Product; brand?: Br
         <div style={{ height: 8 }} />
         <div style={{ fontSize: 16, fontWeight: 500 }}>{product.description}</div>
         <div style={{ height: 22 }} />
+        {base.variants && (
+          <>
+            <div style={{ fontSize: 18, fontWeight: 600 }}>Choix</div>
+            <div style={{ height: 10 }} />
+            <div role="radiogroup" aria-label="Choix" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {base.variants.map((v) => {
+                const on = v.id === variant?.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className="tappable"
+                    onClick={() => setVariant(v)}
+                    style={{
+                      padding: '9px 14px',
+                      borderRadius: 999,
+                      border: `2px solid ${on ? ZenColors.blue : ZenColors.line}`,
+                      background: on ? ZenColors.tint : '#fff',
+                      color: on ? ZenColors.blue : ZenColors.ink,
+                      fontSize: 15,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {v.label}
+                    {base.variants!.some((x) => x.price !== v.price) && (
+                      <span style={{ fontWeight: 500, color: ZenColors.inkSoft }}> · {money(v.price)} F</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ height: 22 }} />
+          </>
+        )}
         {free ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: brand ? 70 : 0 }}>
             <ZenField
@@ -335,13 +377,10 @@ export function CheckoutScreen(props: { product: Product; quantity: number; unit
     }
     const pin = await askPin(ui, card, { amount: total, label: product.name });
     if (!pin) return;
-    if (pin !== 'ok') {
-      pinRefusedMessage(ui, card, pin);
-      return;
-    }
-    const done = state.purchase({ card, product, quantity, unitPrice, detail, beneficiary: gift ? name.trim() : undefined });
-    if (!done) {
-      ui.showMessage('Solde insuffisant. Rechargez votre ZenCard.');
+    try {
+      await state.purchase({ card, product, quantity, unitPrice, detail, beneficiary: gift ? name.trim() : undefined, pin });
+    } catch (e) {
+      cardRefusedMessage(ui, e);
       return;
     }
     await showSuccessSheet(ui, {

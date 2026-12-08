@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MdLockOutline, MdMailOutline, MdPersonOutline, MdPhoneIphone } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { errorMessage } from '../api/client';
+import * as Constants from '../data/constants';
 import { termsText } from '../data/legalContent';
 import { useNav } from '../navigation';
 import { useAppState } from '../state/appState';
@@ -12,7 +13,8 @@ import { fullPhone, OtpInput, PhoneField, PHONE_LENGTH } from '../widgets/kit';
 import { Scaffold } from '../widgets/scaffold';
 import { LegalScreen } from './LegalScreen';
 
-const MIN_PASSWORD = 6;
+/** Règle du serveur (`/api/auth/register`). */
+const MIN_PASSWORD = 8;
 const CODE_LENGTH = 6;
 const RESEND_S = 60;
 
@@ -138,24 +140,20 @@ export function RegisterScreen() {
   const ui = useUi();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [dial, setDial] = useState(MockData.countries[0].dial);
+  const [dial, setDial] = useState(Constants.countries[0].dial);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     const e = {
       firstName: firstName.trim() === '' ? 'Renseignez votre prénom' : undefined,
       lastName: lastName.trim() === '' ? 'Renseignez votre nom' : undefined,
-      phone:
-        phone.length !== PHONE_LENGTH
-          ? 'Numéro de téléphone invalide'
-          : state.findAccount(dial, phone)
-            ? 'Un compte existe déjà avec ce numéro'
-            : undefined,
+      phone: phone.length !== PHONE_LENGTH ? 'Numéro de téléphone invalide' : undefined,
       email: validEmail(email.trim()) ? undefined : 'Adresse email invalide',
       ...passwordErrors(password, confirm),
     };
@@ -165,13 +163,26 @@ export function RegisterScreen() {
       ui.showMessage("Acceptez les conditions d'utilisation pour continuer.");
       return;
     }
+    if (busy) return;
+    setBusy(true);
+    let devCode: string | undefined;
+    try {
+      devCode = await state.register({ firstName: firstName.trim(), lastName: lastName.trim(), dial, phone, email: email.trim(), password });
+    } catch (err) {
+      setErrors({ phone: errorMessage(err) });
+      return;
+    } finally {
+      setBusy(false);
+    }
     nav.push(
       <VerifyPhoneScreen
         dial={dial}
         phone={phone}
+        devCode={devCode}
+        verify={(code) => state.verifyRegistration(dial, phone, code)}
+        resend={() => state.resendCode(dial, phone)}
         onVerified={() => {
           nav.popToRoot();
-          state.register({ firstName: firstName.trim(), lastName: lastName.trim(), dial, phone, email: email.trim(), password });
           ui.showMessage(`Bienvenue sur ZenFamili, ${firstName.trim()} !`);
         }}
       />,
@@ -205,33 +216,57 @@ export function RegisterScreen() {
   );
 }
 
-/** Code à 6 chiffres reçu par SMS, renvoyable après 60 s. */
-export function VerifyPhoneScreen(props: { dial: string; phone: string; onVerified: () => void }) {
+/** Code à 6 chiffres reçu par SMS, renvoyable après 60 s. `verify` le contrôle auprès du
+ * serveur ; `devCode` n'existe que sur un serveur de test (`OTP_EXPOSE=true`). */
+export function VerifyPhoneScreen(props: {
+  dial: string;
+  phone: string;
+  devCode?: string;
+  verify: (code: string) => Promise<void>;
+  resend: () => Promise<string | undefined>;
+  onVerified: () => void;
+}) {
   const nav = useNav();
   const ui = useUi();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [left, setLeft] = useState(RESEND_S);
   const [sent, setSent] = useState(0);
+  const [devCode, setDevCode] = useState(props.devCode);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    // En démonstration, le « SMS » s'affiche dans l'application.
-    ui.showMessage(`Code envoyé par SMS (démo : ${MockData.DEMO_SMS_CODE}).`);
+    ui.showMessage(devCode ? `Code envoyé par SMS (serveur de test : ${devCode}).` : 'Code envoyé par SMS.');
     setLeft(RESEND_S);
     const timer = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(timer);
   }, [sent, ui]);
 
-  const validate = () => {
+  const resend = async () => {
+    setCode('');
+    try {
+      setDevCode(await props.resend());
+      setSent(sent + 1);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const validate = async () => {
     if (code.length !== CODE_LENGTH) {
       setError('Saisissez les 6 chiffres du code.');
       return;
     }
-    if (code !== MockData.DEMO_SMS_CODE) {
-      setError('Code incorrect.');
-      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      await props.verify(code);
+      props.onVerified();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
-    props.onVerified();
   };
 
   return (
@@ -251,14 +286,7 @@ export function VerifyPhoneScreen(props: { dial: string; phone: string; onVerifi
           {left > 0 ? (
             `Renvoyer le code dans ${left} s`
           ) : (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                setCode('');
-                setSent(sent + 1);
-              }}
-            >
+            <button type="button" className="link-button" onClick={resend}>
               Renvoyer le code
             </button>
           )}
@@ -275,21 +303,27 @@ export function VerifyPhoneScreen(props: { dial: string; phone: string; onVerifi
 export function LoginScreen() {
   const state = useAppState();
   const nav = useNav();
-  const [dial, setDial] = useState(MockData.countries[0].dial);
+  const [dial, setDial] = useState(Constants.countries[0].dial);
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     if (phone.length !== PHONE_LENGTH || password === '') {
       setError('Renseignez votre numéro et votre mot de passe.');
       return;
     }
-    if (!state.login(dial, phone, password)) {
-      setError('Numéro ou mot de passe incorrect.');
-      return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      await state.login(dial, phone, password);
+      nav.popToRoot();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
-    nav.popToRoot();
   };
 
   return (
@@ -302,7 +336,7 @@ export function LoginScreen() {
         <button type="button" className="link-button" style={{ alignSelf: 'flex-end' }} onClick={() => nav.push(<ForgotPasswordScreen />)}>
           Mot de passe oublié ?
         </button>
-        <PrimaryButton label="Se connecter" onClick={submit} />
+        <PrimaryButton label={busy ? 'Connexion…' : 'Se connecter'} onClick={submit} />
         <div style={{ textAlign: 'center', fontSize: 15 }}>
           Pas encore de compte ?{' '}
           <button type="button" className="link-button" onClick={() => nav.push(<RegisterScreen />)}>
@@ -319,28 +353,44 @@ function ForgotPasswordScreen() {
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
-  const [dial, setDial] = useState(MockData.countries[0].dial);
+  const [dial, setDial] = useState(Constants.countries[0].dial);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const submit = () => {
+  const submit = async () => {
     if (phone.length !== PHONE_LENGTH) {
       setError('Numéro de téléphone invalide');
       return;
     }
-    if (!state.findAccount(dial, phone)) {
-      setError('Aucun compte avec ce numéro');
+    let devCode: string | undefined;
+    try {
+      devCode = await state.forgotPassword(dial, phone);
+    } catch (e) {
+      setError(errorMessage(e));
       return;
     }
+    // Le code est contrôlé par le serveur avec le nouveau mot de passe.
+    let code = '';
     nav.push(
       <VerifyPhoneScreen
         dial={dial}
         phone={phone}
+        devCode={devCode}
+        verify={async (c) => {
+          code = c;
+        }}
+        resend={() => state.forgotPassword(dial, phone)}
         onVerified={() =>
           nav.push(
             <NewPasswordScreen
-              onDone={(password) => {
-                state.resetPassword(dial, phone, password);
+              onDone={async (password) => {
+                try {
+                  await state.resetPassword(dial, phone, code, password);
+                } catch (e) {
+                  ui.showMessage(errorMessage(e));
+                  nav.pop();
+                  return;
+                }
                 nav.popN(3);
                 ui.showMessage('Mot de passe modifié.');
               }}

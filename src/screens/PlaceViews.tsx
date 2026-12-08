@@ -9,7 +9,7 @@ import {
   MdOutlineViewList,
 } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { userPosition } from '../utils/position';
 import { hoursLabel, isOpen, placeKindNames, placeTitle, type Place, type PlaceKind } from '../models';
 import { softShadow, ZenColors } from '../theme';
 import { useUi } from '../ui';
@@ -258,7 +258,7 @@ export function PlacesMap(props: {
       style={props.style}
       controlsStyle={props.controlsStyle}
       attributionStyle={props.attributionStyle}
-      user={MockData.userPosition}
+      user={userPosition()}
       markers={props.places.map((p) => ({
         id: p.id,
         lat: p.lat,

@@ -14,7 +14,7 @@ import {
   MdTwoWheeler,
 } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import { errorMessage } from '../api/client';
 import {
   brandNames,
   cartCount,
@@ -28,7 +28,7 @@ import {
   type ZenCard,
 } from '../models';
 import { useNav } from '../navigation';
-import { foodStatusLabel, useAppState } from '../state/appState';
+import { appState, foodStatusLabel, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { dateTimeLabel, money, spacedCardNumber } from '../utils/format';
@@ -40,7 +40,7 @@ import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
 import { AddressFormScreen } from './AddressesScreen';
 import { openCategory } from './CatalogScreens';
-import { askPin, pickCard, pinRefusedMessage, usePaymentGuard } from './PaymentSheets';
+import { askPin, cardRefusedMessage, pickCard, usePaymentGuard } from './PaymentSheets';
 import { OpenPill, PlaceActions, PlaceRow } from './PlaceViews';
 import { RechargeScreen } from './RechargeScreen';
 
@@ -101,7 +101,7 @@ export function CartScreen() {
           <PillButton
             label="Voir les restaurants"
             onClick={() => {
-              const bonici = MockData.categories.find((c) => c.brand === 'bonici');
+              const bonici = appState.categories.find((c) => c.brand === 'bonici');
               nav.pop();
               if (bonici) window.setTimeout(() => openCategory(nav, bonici), 300);
             }}
@@ -145,8 +145,11 @@ export function CartScreen() {
   );
 }
 
+/** Restaurants et boutiques qui prennent les commandes dans l'application, du plus proche au plus loin. */
+const shopsOf = (brand: Brand) => appState.placesOf(brand).filter((p) => p.takesOrders);
+
 function nearestShop(brand: Brand): Place | undefined {
-  return MockData.placesOf(brand)[0];
+  return shopsOf(brand)[0];
 }
 
 function DeliveryScreen() {
@@ -176,6 +179,10 @@ function DeliveryScreen() {
   const next = () => {
     if (!shop) {
       ui.showMessage(`Aucun ${shopWord(brand)} disponible.`);
+      return;
+    }
+    if (mode === 'delivery' && !shop.delivers) {
+      ui.showMessage(`Ce ${shopWord(brand)} ne livre pas : choisissez le retrait sur place.`);
       return;
     }
     if (mode === 'delivery' && !address) {
@@ -279,7 +286,7 @@ function DeliveryScreen() {
 /** Liste triée par distance (les mêmes lignes que l'onglet Stations). */
 function ShopPickerScreen(props: { brand: Brand; selected?: Place; onPick: (p: Place) => void }) {
   const nav = useNav();
-  const shops = MockData.placesOf(props.brand);
+  const shops = shopsOf(props.brand);
   return (
     <Scaffold title={props.brand === 'bonici' ? 'Restaurants Bonici' : 'Boutiques Daba'}>
       {shops.length === 0 ? (
@@ -316,14 +323,26 @@ function FoodRecapScreen(props: { shop: Place; mode: FoodOrder['mode']; address?
   const [chosen, setChosen] = useState<ZenCard | null>(null);
   const cart = state.cart;
   const { shop, mode, address } = props;
-  const km = mode === 'delivery' && address ? distanceKm(shop, address) : shop.distanceKm;
-  const { fee, etaMinutes } = MockData.deliveryEstimate(km, mode);
-  const subtotal = cartTotal(cart);
-  const total = subtotal + fee;
+  // Frais de livraison et délai estimés par le serveur (distance, paramètres de livraison).
+  const [quote, setQuote] = useState<Awaited<ReturnType<typeof state.quoteFoodOrder>> | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  useEffect(() => {
+    state.quoteFoodOrder(shop, mode, address).then(setQuote, (e) => setQuoteError(errorMessage(e)));
+  }, []);
+  const km = quote?.distanceKm ?? (mode === 'delivery' && address ? distanceKm(shop, address) : shop.distanceKm);
+  const fee = quote?.fee ?? 0;
+  const etaMinutes = quote?.etaMinutes;
+  const subtotal = quote?.subtotal ?? cartTotal(cart);
+  const total = quote?.total ?? subtotal;
   const card = chosen ?? state.primaryCard;
+  const [busy, setBusy] = useState(false);
 
   const order = async () => {
-    if (!guard() || !card || !cart) return;
+    if (!guard() || !card || !cart || busy) return;
+    if (!quote) {
+      ui.showMessage(quoteError ?? 'Estimation en cours…');
+      return;
+    }
     if (total > card.balance) {
       const recharge = await confirmDialog(ui, {
         title: 'Solde insuffisant',
@@ -335,16 +354,15 @@ function FoodRecapScreen(props: { shop: Place; mode: FoodOrder['mode']; address?
     }
     const pin = await askPin(ui, card, { amount: total, label: placeTitle(shop) });
     if (!pin) return;
-    if (pin !== 'ok') {
-      pinRefusedMessage(ui, card, pin);
-      return;
+    setBusy(true);
+    try {
+      const placed = await state.placeFoodOrder({ card, shop, mode, address, pin });
+      nav.popToRootAndPush(<FoodOrderTrackingScreen orderRef={placed.ref} />);
+    } catch (e) {
+      cardRefusedMessage(ui, e);
+    } finally {
+      setBusy(false);
     }
-    const placed = state.placeFoodOrder({ card, shop, mode, address });
-    if (!placed) {
-      ui.showMessage('Solde insuffisant. Rechargez votre ZenCard.');
-      return;
-    }
-    nav.popToRootAndPush(<FoodOrderTrackingScreen orderRef={placed.ref} />);
   };
 
   if (!cart) return <Scaffold title="Récapitulatif" />;
@@ -363,7 +381,8 @@ function FoodRecapScreen(props: { shop: Place; mode: FoodOrder['mode']; address?
           {mode === 'delivery' && address && <InfoRow label="Adresse" value={`${address.name}, ${address.district}`} />}
           {mode === 'pickup' && <InfoRow label="Adresse" value={shop.address} />}
           <InfoRow label="Distance" value={kmLabel(km)} />
-          <InfoRow label="Délai estimé" value={`${etaMinutes} min`} />
+          <InfoRow label="Délai estimé" value={etaMinutes == null ? (quoteError ? '—' : '…') : `${etaMinutes} min`} />
+          {quoteError && <div style={{ fontSize: 14, color: ZenColors.danger, paddingTop: 4 }}>{quoteError}</div>}
           {mode === 'delivery' && <InfoRow label="Frais de livraison" value={`${money(fee)} F`} />}
           {mode === 'delivery' && (
             <div style={{ display: 'flex', gap: 6, fontSize: 13, color: '#6E6E6E', paddingTop: 4 }}>
@@ -455,8 +474,12 @@ export function FoodOrderTrackingScreen({ orderRef }: { orderRef: string }) {
       destructive: true,
     });
     if (!ok) return;
-    if (state.cancelFoodOrder(order)) ui.showMessage('Commande annulée et remboursée.');
-    else ui.showMessage(`Le ${shopWord(order.brand)} a déjà accepté la commande.`);
+    try {
+      await state.cancelFoodOrder(order);
+      ui.showMessage('Commande annulée et remboursée.');
+    } catch (e) {
+      ui.showMessage(errorMessage(e));
+    }
   };
 
   const contact = (whatsApp: boolean) => {
@@ -562,20 +585,43 @@ function ContactButton(props: { icon: ReactNode; label: string; onClick: () => v
   );
 }
 
+/** Relecture des messages pendant que la conversation est ouverte. */
+const CHAT_POLL_MS = 5_000;
+
 export function ConversationScreen({ orderRef }: { orderRef: string }) {
   const state = useAppState();
+  const ui = useUi();
   const order = state.findFoodOrder(orderRef);
   const [text, setText] = useState('');
   const photoInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const count = order?.messages.length ?? 0;
-  useEffect(() => end.current?.scrollIntoView({ behavior: 'smooth' }), [count]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [count]);
+  const orderId = order?.id;
+  useEffect(() => {
+    const current = state.foodOrders.find((o) => o.id === orderId);
+    if (!current) return;
+    state.loadMessages(current).catch(() => undefined);
+    const timer = window.setInterval(() => {
+      const o = state.foodOrders.find((f) => f.id === orderId);
+      if (o) state.loadMessages(o).catch(() => undefined);
+    }, CHAT_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [orderId]);
   if (!order) return <Scaffold title="Conversation" />;
 
-  const send = () => {
+  const send = async () => {
     if (text.trim() === '') return;
-    state.sendMessage(order, { text: text.trim() });
+    const message = text.trim();
     setText('');
+    try {
+      await state.sendMessage(order, { text: message });
+    } catch (e) {
+      setText(message);
+      ui.showMessage(errorMessage(e));
+    }
   };
 
   return (
@@ -602,7 +648,7 @@ export function ConversationScreen({ orderRef }: { orderRef: string }) {
             hidden
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) state.sendMessage(order, { photo: URL.createObjectURL(file) });
+              if (file) state.sendMessage(order, { photo: URL.createObjectURL(file) }).catch((err) => ui.showMessage(errorMessage(err)));
               e.target.value = '';
             }}
           />

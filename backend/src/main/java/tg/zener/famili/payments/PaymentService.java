@@ -59,7 +59,10 @@ public class PaymentService {
         return switch (v) {
             case "MOOV", "MOOV_MONEY", "FLOOZ" -> "MOOV";
             case "MIXX", "MIXX_BY_YAS", "YAS", "TMONEY" -> "MIXX";
-            default -> throw new ApiException("Moyen de paiement : MOOV (Moov Money) ou MIXX (Mixx by Yas)");
+            case "CORIS", "CORIS_MONEY" -> "CORIS";
+            case "VISA", "MASTERCARD", "CARTE", "CARTE_BANCAIRE" -> "VISA";
+            case "ECOBANK", "ECOBANK_MOBILE" -> "ECOBANK";
+            default -> throw new ApiException("Moyen de paiement : MIXX (Mixx by Yas), MOOV (Moov Money), CORIS (Coris Money), VISA (carte bancaire) ou ECOBANK");
         };
     }
 
@@ -81,7 +84,8 @@ public class PaymentService {
 
     public Map<String, Object> get(long id) {
         return db.require("""
-                \sSELECT id, provider, CASE provider WHEN 'MOOV' THEN 'Moov Money' ELSE 'Mixx by Yas' END AS provider_label, phone,
+                \sSELECT id, provider, CASE provider WHEN 'MOOV' THEN 'Moov Money' WHEN 'CORIS' THEN 'Coris Money'
+                                     WHEN 'VISA' THEN 'Carte Visa / Mastercard' WHEN 'ECOBANK' THEN 'Ecobank' ELSE 'Mixx by Yas' END AS provider_label, phone,
                        amount, purpose, purpose_id, card_number, status,
                        CASE status WHEN 'EN_ATTENTE' THEN 'Confirmez le paiement sur votre téléphone' WHEN 'REUSSI' THEN 'Paiement réussi'
                                    WHEN 'ECHOUE' THEN 'Paiement refusé' WHEN 'EXPIRE' THEN 'Paiement expiré' ELSE 'Remboursé' END AS status_label,

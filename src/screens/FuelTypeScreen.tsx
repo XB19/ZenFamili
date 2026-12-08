@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { MdRadioButtonChecked, MdRadioButtonUnchecked } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
+import * as Constants from '../data/constants';
 import { ALL_FUELS, type ZenCard } from '../models';
 import { useNav } from '../navigation';
-import { appState } from '../state/appState';
+import { appState, useLiveCard } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { OutlinedPanel } from '../widgets/common';
 import { Scaffold } from '../widgets/scaffold';
 
-export function FuelTypeScreen({ card }: { card: ZenCard }) {
+export function FuelTypeScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   const nav = useNav();
   const ui = useUi();
   const [selected, setSelected] = useState(card.fuelType);
@@ -45,7 +46,7 @@ export function FuelTypeScreen({ card }: { card: ZenCard }) {
           </div>
           <div style={{ padding: '14px 12px' }}>
             <FuelOption label={ALL_FUELS} selected={selected === ALL_FUELS} onClick={() => setSelected(ALL_FUELS)} />
-            {MockData.fuels.map(([name, logo]) => (
+            {Constants.fuels.map(([name, logo]) => (
               <FuelOption key={name} label={name} logo={logo} selected={selected === name} onClick={() => setSelected(name)} />
             ))}
           </div>

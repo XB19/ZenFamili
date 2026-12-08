@@ -11,10 +11,9 @@ import {
   MdSearch,
 } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
 import type { Category } from '../models';
 import { useNav } from '../navigation';
-import { ORDERS_TAB, STATIONS_TAB, useAppState } from '../state/appState';
+import { appState, ORDERS_TAB, STATIONS_TAB, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, spacedCardNumber } from '../utils/format';
@@ -39,7 +38,7 @@ export function HomeScreen() {
   const nav = useNav();
   const ui = useUi();
   const inset = useShellInset();
-  const nearby = MockData.places.slice(0, 6);
+  const nearby = appState.places.slice(0, 6);
   return (
     <Scaffold bar={<div />} barHeight={0} back={false}>
       <HomeHeader />
@@ -227,14 +226,14 @@ function NoCardPanel() {
       </div>
     );
   }
-  const from = Math.min(...MockData.cardTypes.map((t) => t.price));
+  const from = Math.min(...appState.cardTypes.map((t) => t.price));
   return (
     <div className="card" style={{ padding: 18, borderRadius: 26 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <ZenCardThumbnail width={104} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.2 }}>Commandez votre ZenCard</div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: ZenColors.blue, marginTop: 2 }}>à partir de {money(from)} F</div>
+          {Number.isFinite(from) && <div style={{ fontSize: 15, fontWeight: 700, color: ZenColors.blue, marginTop: 2 }}>à partir de {money(from)} F</div>}
           <div style={{ fontSize: 13.5, color: ZenColors.muted }}>Payée par mobile money, retirée en Oasis</div>
         </div>
       </div>
@@ -264,7 +263,7 @@ function CategoryIcons() {
   const nav = useNav();
   return (
     <div className="card" style={{ padding: '16px 8px 6px', borderRadius: 24, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', columnGap: 4, rowGap: 14 }}>
-      {MockData.categories.map((c) => (
+      {appState.categories.map((c) => (
         <button
           key={c.title}
           type="button"
@@ -300,7 +299,7 @@ export function CategoryGrid() {
   const nav = useNav();
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 12 }}>
-      {MockData.categories.map((c) => (
+      {appState.categories.map((c) => (
         <button
           key={c.title}
           type="button"
@@ -355,7 +354,7 @@ export function CategoryGrid() {
 function PromoCarousel() {
   const nav = useNav();
   const open = (brand: 'bonici' | 'daba') => {
-    const category = MockData.categories.find((c) => c.brand === brand);
+    const category = appState.categories.find((c) => c.brand === brand);
     if (category) openCategory(nav, category);
   };
   return (

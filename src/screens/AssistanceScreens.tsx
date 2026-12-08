@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentType } from 'react';
 import { MdAbc, MdArrowDropDown, MdChevronRight, MdExpandMore, MdOutlineChat, MdReportGmailerrorred, MdSupportAgent, MdUploadFile } from 'react-icons/md';
 
 import { AppConfig } from '../config';
-import * as MockData from '../data/mockData';
+import * as Constants from '../data/constants';
 import { useNav } from '../navigation';
 import { useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
@@ -180,7 +180,7 @@ export function NewComplaintScreen() {
               <option value="" disabled hidden>
                 Selectionner votre sujet
               </option>
-              {MockData.complaintSubjects.map((s) => (
+              {Constants.complaintSubjects.map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>

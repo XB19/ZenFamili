@@ -24,7 +24,9 @@ export function NotificationsScreen() {
   const nav = useNav();
   // Garde en évidence les notifications non lues à l'ouverture de l'écran.
   const [unread] = useState(() => new Set(state.notifications.filter((n) => !n.read).map((n) => n.id)));
-  useEffect(() => state.markNotificationsRead(), [state]);
+  useEffect(() => {
+    state.markNotificationsRead();
+  }, [state]);
 
   const open = (n: AppNotification) => {
     const t = n.target;

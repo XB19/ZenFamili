@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { MdClose, MdSearch } from 'react-icons/md';
 
-import * as MockData from '../data/mockData';
 import { placeTitle, type PlaceKind } from '../models';
 import { useNav } from '../navigation';
+import { appState, useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { EmptyMessage, SectionHead, useSize } from '../widgets/common';
@@ -20,6 +20,7 @@ const tabs: { label: string; value: PlaceKind }[] = [
 ];
 
 export function StationsScreen() {
+  useAppState();
   const [kind, setKind] = useState<PlaceKind>('oasis');
   const [map, setMap] = useState(true);
   const [query, setQuery] = useState('');
@@ -29,7 +30,7 @@ export function StationsScreen() {
   const [panelRef, panel] = useSize<HTMLDivElement>();
   const [headerRef, head] = useSize<HTMLDivElement>();
   const q = query.trim().toLowerCase();
-  const places = MockData.placesOf(kind).filter((p) => !q || `${placeTitle(p)} ${p.city}`.toLowerCase().includes(q));
+  const places = appState.placesOf(kind).filter((p) => !q || `${placeTitle(p)} ${p.city}`.toLowerCase().includes(q));
 
   const header = (
     <div

@@ -13,9 +13,10 @@ import {
   MdRefresh,
 } from 'react-icons/md';
 
+import { errorMessage } from '../api/client';
 import type { ZenCard } from '../models';
 import { useNav } from '../navigation';
-import { useAppState } from '../state/appState';
+import { useAppState, useLiveCard } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { spacedCardNumber } from '../utils/format';
@@ -27,7 +28,8 @@ import { ConversionsScreen, MonthlyRecapScreen, RechargesScreen, TransactionsScr
 import { RechargeScreen } from './RechargeScreen';
 import { TransferScreen } from './TransferScreen';
 
-export function CardDetailsScreen({ card }: { card: ZenCard }) {
+export function CardDetailsScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
@@ -72,7 +74,12 @@ export function CardDetailsScreen({ card }: { card: ZenCard }) {
       destructive: true,
     });
     if (!confirmed) return;
-    state.removeCard(card);
+    try {
+      await state.removeCard(card);
+    } catch (e) {
+      ui.showMessage(errorMessage(e));
+      return;
+    }
     nav.pop();
   };
 

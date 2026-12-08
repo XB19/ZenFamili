@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { MdHistory, MdInfo, MdMoney, MdNorthEast, MdRefresh, MdSouthWest } from 'react-icons/md';
 
 import { isCredit, txTitle, type Transaction, type ZenCard } from '../models';
-import { useAppState } from '../state/appState';
+import { useAppState, useLiveCard } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { dateTimeLabel, money, monthLabel } from '../utils/format';
@@ -14,7 +14,8 @@ const matches = (tx: Transaction, query: string) =>
   tx.place.toLowerCase().includes(query) ||
   txTitle(tx).toLowerCase().includes(query);
 
-export function TransactionsScreen({ card }: { card: ZenCard }) {
+export function TransactionsScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   useAppState();
   return (
     <SearchScaffold title="Transactions ZenCard" subtitle={`N° ${card.number}`}>
@@ -29,7 +30,8 @@ export function TransactionsScreen({ card }: { card: ZenCard }) {
   );
 }
 
-export function RechargesScreen({ card }: { card: ZenCard }) {
+export function RechargesScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   useAppState();
   return (
     <SearchScaffold title="Recharges ZenCard" subtitle={`N° ${card.number}`} background={ZenColors.page}>
@@ -124,7 +126,8 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function MonthlyRecapScreen({ card }: { card: ZenCard }) {
+export function MonthlyRecapScreen({ card: initial }: { card: ZenCard }) {
+  const card = useLiveCard(initial);
   useAppState();
   return (
     <SearchScaffold title="Récap Mensuel">

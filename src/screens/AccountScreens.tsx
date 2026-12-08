@@ -1,6 +1,7 @@
 import { useState, type ComponentType } from 'react';
 import { MdChevronRight, MdDeleteOutline, MdEdit, MdLockOutline, MdMailOutline, MdPersonOutline, MdVerified } from 'react-icons/md';
 
+import { errorMessage } from '../api/client';
 import type { Certification } from '../models';
 import { useNav } from '../navigation';
 import { CARDS_TAB, useAppState } from '../state/appState';
@@ -11,7 +12,7 @@ import { ListTile, PrimaryButton, ZenField } from '../widgets/common';
 import { fullPhone, Panel, PhoneField, PHONE_LENGTH, StatusPill, type Tone } from '../widgets/kit';
 import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
-import { NewPasswordScreen, validEmail, VerifyPhoneScreen } from './AuthScreens';
+import { NewPasswordScreen, validEmail } from './AuthScreens';
 import { OrderCardScreen } from './CardOrderScreens';
 import { CertifyScreen } from './CertifyScreen';
 
@@ -147,12 +148,13 @@ function DeleteAccountDialog({ close }: { close: (deleted?: boolean) => void }) 
   const state = useAppState();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const confirm = () => {
-    if (!state.deleteAccount(password)) {
-      setError('Mot de passe incorrect');
-      return;
+  const confirm = async () => {
+    try {
+      await state.deleteAccount(password);
+      close(true);
+    } catch (e) {
+      setError(errorMessage(e));
     }
-    close(true);
   };
   return (
     <>
@@ -187,39 +189,30 @@ function EditAccountScreen() {
   const [phone, setPhone] = useState(account.phone);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
-  const save = () => {
+  const save = async () => {
     const phoneChanged = dial !== account.dial || phone !== account.phone;
     const e = {
       firstName: firstName.trim() === '' ? 'Renseignez votre prénom' : undefined,
       lastName: lastName.trim() === '' ? 'Renseignez votre nom' : undefined,
       email: validEmail(email.trim()) ? undefined : 'Adresse email invalide',
+      // Le serveur ne permet pas encore de changer de numéro.
       phone:
         phone.length !== PHONE_LENGTH
           ? 'Numéro de téléphone invalide'
-          : phoneChanged && state.findAccount(dial, phone)
-            ? 'Ce numéro est déjà utilisé'
+          : phoneChanged
+            ? "Le changement de numéro n'est pas encore disponible : contactez le support."
             : undefined,
     };
     setErrors(e);
     if (Object.values(e).some(Boolean)) return;
-    const values = { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), dial, phone };
-    if (!phoneChanged) {
-      state.updateAccount(values);
-      nav.pop();
-      ui.showMessage('Compte mis à jour.');
+    try {
+      await state.updateAccount({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() });
+    } catch (err) {
+      setErrors({ email: errorMessage(err) });
       return;
     }
-    nav.push(
-      <VerifyPhoneScreen
-        dial={dial}
-        phone={phone}
-        onVerified={() => {
-          state.updateAccount(values);
-          nav.popN(2);
-          ui.showMessage('Compte mis à jour.');
-        }}
-      />,
-    );
+    nav.pop();
+    ui.showMessage('Compte mis à jour.');
   };
 
   return (
@@ -247,19 +240,27 @@ function ChangePasswordScreen() {
     return (
       <NewPasswordScreen
         title="Changer le mot de passe"
-        onDone={(password) => {
-          state.changePassword(current, password);
+        onDone={async (password) => {
+          try {
+            await state.changePassword(current, password);
+          } catch (e) {
+            setError(errorMessage(e));
+            setStep('current');
+            return;
+          }
           nav.pop();
           ui.showMessage('Mot de passe modifié.');
         }}
       />
     );
   }
+  // Le mot de passe actuel est vérifié par le serveur avec le nouveau.
   const next = () => {
-    if (current !== state.account?.password) {
-      setError('Mot de passe actuel incorrect');
+    if (current === '') {
+      setError('Saisissez votre mot de passe actuel');
       return;
     }
+    setError(null);
     setStep('new');
   };
   return (
