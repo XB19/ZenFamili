@@ -11,11 +11,11 @@ import { useUi } from '../ui';
 import { money } from '../utils/format';
 import { kmLabel } from '../utils/geo';
 import { ensureOnline } from '../utils/online';
-import { BottomAction, confirmDialog, PillButton, ZenField } from '../widgets/common';
+import { BottomAction, confirmDialog, ZenField } from '../widgets/common';
 import { fullPhone, InfoRow, Panel, PhoneField, PHONE_LENGTH, Radio, SelectField, StatusPill, StepTimeline, type Tone } from '../widgets/kit';
 import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
-import { choosePaymentMethod, PendingPaymentScreen } from './MobileMoneyScreen';
+import { choosePayment, payerLabel, PaymentSummary, PendingPaymentScreen } from './MobileMoneyScreen';
 import { MapToggle, PlaceActions, PlaceDetails, PlaceRow, PlacesMap } from './PlaceViews';
 
 const STEP_COUNT = 4;
@@ -215,29 +215,22 @@ function CardOrderRecapScreen({ draft }: { draft: Draft }) {
   const state = useAppState();
   const nav = useNav();
   const ui = useUi();
-  const method = state.paymentMethod;
-  const [payDial, setPayDial] = useState(draft.holderDial ?? '+228');
-  const [payPhone, setPayPhone] = useState(method.phone.replace(/\D/g, ''));
+  const payment = state.payment;
   const type = draft.type!;
   const pickup = draft.pickup!;
   const total = type.price + type.deposit;
 
-  const changeMethod = async () => {
-    const picked = await choosePaymentMethod(ui, state);
-    if (picked) setPayPhone(picked.phone.replace(/\D/g, ''));
-  };
-
   const pay = () => {
     if (!ensureOnline(ui)) return;
-    if (payPhone.length !== PHONE_LENGTH) {
-      ui.showMessage('Numéro mobile money invalide.');
+    if (payment.method.kind === 'mobile' && payment.phone.length !== PHONE_LENGTH) {
+      ui.showMessage('Choisissez le numéro qui paie.');
+      choosePayment(nav, state);
       return;
     }
-    const from = fullPhone(payDial, payPhone);
+    const from = payerLabel(payment);
     nav.push(
       <PendingPaymentScreen
-        method={method}
-        phone={from}
+        payment={payment}
         amount={total}
         label={type.name}
         onSuccess={() => {
@@ -248,7 +241,7 @@ function CardOrderRecapScreen({ draft }: { draft: Draft }) {
             idType: draft.idType!,
             idNumber: draft.idNumber!,
             pickup,
-            paidWith: method.name,
+            paidWith: payment.method.name,
             paidFrom: from,
           });
           nav.popToRootAndPush(<CardOrderTrackingScreen orderRef={order.ref} />);
@@ -278,19 +271,7 @@ function CardOrderRecapScreen({ draft }: { draft: Draft }) {
           </div>
         </Panel>
         <Panel title="Moyen de paiement">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img src={method.logo} alt="" width={52} height={52} style={{ borderRadius: 10, objectFit: 'scale-down' }} />
-            <div style={{ flex: 1, fontSize: 17, fontWeight: 700 }}>{method.name}</div>
-            <PillButton label="Modifier" color={ZenColors.grey} onClick={changeMethod} />
-          </div>
-          <div style={{ height: 12 }} />
-          <PhoneField
-            dial={payDial}
-            phone={payPhone}
-            onDial={setPayDial}
-            onPhone={setPayPhone}
-            hint={`Numéro ${method.name}`}
-          />
+          <PaymentSummary choice={payment} onChange={() => choosePayment(nav, state)} />
         </Panel>
       </div>
     </Scaffold>
@@ -345,7 +326,7 @@ export function CardOrderTrackingScreen({ orderRef }: { orderRef: string }) {
   const cancel = async () => {
     const ok = await confirmDialog(ui, {
       title: 'Annuler la commande',
-      message: `Votre carte ne sera pas préparée et ${money(order.total)} F seront remboursés sur le ${order.paidFrom} (${order.paidWith}).`,
+      message: `Votre carte ne sera pas préparée et ${money(order.total)} F seront remboursés via ${order.paidWith} (${order.paidFrom}).`,
       action: 'Annuler la commande',
       destructive: true,
     });
@@ -384,7 +365,7 @@ export function CardOrderTrackingScreen({ orderRef }: { orderRef: string }) {
           <Panel>
             <div style={{ fontSize: 16, fontWeight: 700, color: ZenColors.danger }}>Commande annulée</div>
             <div style={{ fontSize: 14.5, marginTop: 4 }}>
-              {money(order.total)} F remboursés sur le {order.paidFrom} ({order.paidWith}).
+              {money(order.total)} F remboursés via {order.paidWith} ({order.paidFrom}).
             </div>
           </Panel>
         ) : (

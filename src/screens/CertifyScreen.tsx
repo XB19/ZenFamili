@@ -57,7 +57,7 @@ export function CertifyScreen() {
   };
 
   return (
-    <Scaffold background={ZenColors.lilacPage} title="Certifier mon compte">
+    <Scaffold background={ZenColors.page} title="Certifier mon compte">
       <input
         ref={fileInput}
         type="file"

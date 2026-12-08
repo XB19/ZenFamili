@@ -41,7 +41,7 @@ export function TransferScreen({ card }: { card: ZenCard }) {
 
   return (
     <Scaffold
-      background={ZenColors.lilacPage}
+      background={ZenColors.page}
       title="Transfert Crédit ZenCard"
       bottom={<BottomAction label="Valider" onClick={submit} />}
     >

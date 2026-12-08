@@ -9,10 +9,10 @@ import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, spacedCardNumber } from '../utils/format';
 import { ensureOnline } from '../utils/online';
-import { BottomAction, Divider, PillButton, ScaleDown, SectionTitle, ZenField } from '../widgets/common';
+import { BottomAction, Divider, ScaleDown, SectionTitle, ZenField } from '../widgets/common';
 import { Scaffold } from '../widgets/scaffold';
 import { ZenCardThumbnail } from '../widgets/ZenCardView';
-import { choosePaymentMethod, PendingPaymentScreen } from './MobileMoneyScreen';
+import { choosePayment, PaymentSummary, PendingPaymentScreen } from './MobileMoneyScreen';
 
 export function RechargeScreen({ card }: { card: ZenCard }) {
   const state = useAppState();
@@ -20,9 +20,7 @@ export function RechargeScreen({ card }: { card: ZenCard }) {
   const ui = useUi();
   const [amount, setAmount] = useState('');
   const value = parseInt(amount, 10) || 0;
-  const method = state.paymentMethod;
-
-  const choosePayment = () => choosePaymentMethod(ui, state);
+  const payment = state.payment;
 
   const submit = () => {
     if (value <= 0) {
@@ -32,8 +30,7 @@ export function RechargeScreen({ card }: { card: ZenCard }) {
     if (!ensureOnline(ui)) return;
     nav.push(
       <PendingPaymentScreen
-        method={method}
-        phone={method.phone}
+        payment={payment}
         amount={value}
         label="Recharge ZenCard"
         onSuccess={() => {
@@ -64,15 +61,7 @@ export function RechargeScreen({ card }: { card: ZenCard }) {
         <div style={{ padding: '20px 14px 16px' }}>
           <SectionTitle>Moyen de paiement</SectionTitle>
           <div style={{ height: 12 }} />
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <img src={method.logo} alt="" width={66} height={66} style={{ borderRadius: 12, objectFit: 'scale-down' }} />
-            <div style={{ width: 14 }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 18, fontWeight: 600 }}>{method.name}</div>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>{method.phone}</div>
-            </div>
-            <PillButton label="Modifier" color={ZenColors.grey} onClick={choosePayment} />
-          </div>
+          <PaymentSummary choice={payment} onChange={() => choosePayment(nav, state)} />
           <div style={{ height: 24 }} />
           <SectionTitle>Entrer le montant</SectionTitle>
           <div style={{ height: 10 }} />

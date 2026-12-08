@@ -33,21 +33,25 @@ export function StationsScreen() {
 
   const header = (
     <div
+      className="on-brand"
       style={{
-        padding: '14px 16px 6px',
-        background: map ? `linear-gradient(to bottom, ${ZenColors.page} 72%, rgba(244,247,250,0))` : ZenColors.page,
+        padding: '14px 16px 16px',
+        color: '#fff',
+        borderRadius: '0 0 26px 26px',
+        boxShadow: '0 10px 26px rgba(10,79,134,.25)',
+        background: `radial-gradient(circle at 92% -30%, rgba(139,198,58,.45), rgba(139,198,58,0) 55%), linear-gradient(135deg, ${ZenColors.blue} 0%, ${ZenColors.blueDeep} 100%)`,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: ZenColors.muted }}>{places.length} établissement{places.length > 1 ? 's' : ''}</div>
+          <div style={{ fontSize: 13.5, fontWeight: 700, opacity: 0.8 }}>{places.length} établissement{places.length > 1 ? 's' : ''}</div>
           <div style={{ fontSize: 23, fontWeight: 800, lineHeight: 1.15 }}>Stations près de vous</div>
         </div>
         <MapToggle map={map} onChange={setMap} />
-        <NotificationsButton onClick={() => nav.push(<NotificationsScreen />)} />
+        <NotificationsButton glass onClick={() => nav.push(<NotificationsScreen />)} />
       </div>
       <div style={{ height: 12 }} />
-      <label className="zen-field" style={{ minHeight: 50, borderRadius: 999, boxShadow: '0 6px 18px rgba(16,42,74,.08)' }}>
+      <label className="zen-field" style={{ minHeight: 50, borderRadius: 999, border: 'none', color: ZenColors.ink }}>
         <span className="zen-field-icon">
           <MdSearch size={22} />
         </span>
@@ -114,7 +118,7 @@ export function StationsScreen() {
       ) : (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {header}
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingTop: 6 }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingTop: 14 }}>
             {places.length === 0 ? (
               <EmptyMessage>Aucun établissement trouvé.</EmptyMessage>
             ) : (

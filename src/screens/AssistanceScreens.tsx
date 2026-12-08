@@ -117,7 +117,7 @@ export function ComplaintsScreen() {
   return (
     <SearchScaffold
       title="Mes Réclamations"
-      background={ZenColors.lilacPage}
+      background={ZenColors.page}
       fab={<ZenFab icon={<MdReportGmailerrorred size={24} />} label="Nouvelle reclamation" onClick={() => nav.push(<NewComplaintScreen />)} />}
     >
       {(query) => {

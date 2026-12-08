@@ -38,9 +38,23 @@ export interface ZenCard {
 }
 
 export interface PaymentMethod {
+  id: string;
+  /** Nom complet (« Mixx by Yas »). */
   name: string;
+  /** Nom court des tuiles (« MIXX »). */
+  short: string;
+  /** Mobile money (paie depuis un numéro) ou carte bancaire. */
+  kind: 'mobile' | 'card';
+  logo?: string;
+}
+
+/** Moyen de paiement retenu et compte qui paie : numéro mobile money
+ * (le sien ou celui d'un proche) ou fin du numéro de la carte bancaire. */
+export interface PaymentChoice {
+  method: PaymentMethod;
+  dial: string;
   phone: string;
-  logo: string;
+  cardLast4?: string;
 }
 
 // ---------- Compte ----------

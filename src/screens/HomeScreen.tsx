@@ -4,20 +4,18 @@ import {
   MdChevronRight,
   MdHistory,
   MdLocalGasStation,
-  MdOutlinePlace,
   MdOutlineVisibility,
   MdOutlineVisibilityOff,
   MdPhoneIphone,
   MdQrCodeScanner,
   MdSearch,
-  MdTune,
 } from 'react-icons/md';
 
 import * as MockData from '../data/mockData';
 import type { Category } from '../models';
 import { useNav } from '../navigation';
-import { STATIONS_TAB, useAppState } from '../state/appState';
-import { softShadow, ZenColors } from '../theme';
+import { ORDERS_TAB, STATIONS_TAB, useAppState } from '../state/appState';
+import { ZenColors } from '../theme';
 import { useUi } from '../ui';
 import { money, spacedCardNumber } from '../utils/format';
 import { Avatar, PrimaryButton, RoundButton, SectionHead, useSize } from '../widgets/common';
@@ -33,8 +31,8 @@ import { useStartQrPayment } from './QrPayScreens';
 import { RechargeScreen } from './RechargeScreen';
 import { SearchScreen } from './SearchScreen';
 
-/** Recouvrement de la carte de solde sur l'en-tête sombre. */
-const OVERLAP = 56;
+/** Recouvrement des actions rapides sur l'en-tête bleu. */
+const OVERLAP = 52;
 
 export function HomeScreen() {
   const state = useAppState();
@@ -44,237 +42,173 @@ export function HomeScreen() {
   const nearby = MockData.places.slice(0, 6);
   return (
     <Scaffold bar={<div />} barHeight={0} back={false}>
-      <HomeHero />
-      <div style={{ padding: `0 16px ${inset + 20}px`, marginTop: -OVERLAP, position: 'relative' }}>
-        {state.primaryCard ? <WalletCard /> : <NoCardPanel />}
-        <div style={{ height: 26 }} />
-        <SectionHead title="Nos produits" action="Tout voir" onAction={() => nav.push(<AllCategoriesScreen />)} />
+      <HomeHeader />
+      <div style={{ padding: `0 16px ${inset + 24}px`, marginTop: -OVERLAP, position: 'relative' }}>
+        <QuickActions />
+        {!state.primaryCard && (
+          <>
+            <div style={{ height: 16 }} />
+            <NoCardPanel />
+          </>
+        )}
+        <div style={{ height: 24 }} />
+        <SectionHead title="Services" action="Tout voir" onAction={() => nav.push(<AllCategoriesScreen />)} />
         <CategoryIcons />
-        <div style={{ height: 22 }} />
+        <div style={{ height: 24 }} />
+        <SectionHead title="Offres du moment" />
+        <PromoCarousel />
+        <div style={{ height: 14 }} />
         <SectionHead title="Stations proches" action="Voir la carte" onAction={() => state.setTab(STATIONS_TAB)} />
         <div className="h-scroll">
           {nearby.map((p) => (
             <PlaceCard key={p.id} place={p} onClick={() => showPlaceSheet(ui, p)} />
           ))}
         </div>
-        <div style={{ height: 12 }} />
-        <SectionHead title="À découvrir" />
-        <PromoCarousel />
       </div>
     </Scaffold>
   );
 }
 
-/** En-tête photo : salutation, ville, Payer, notifications, accroche et recherche. */
-function HomeHero() {
+/** En-tête bleu : salutation, Payer, notifications, puis le solde masquable de la ZenCard. */
+function HomeHeader() {
   const state = useAppState();
   const nav = useNav();
   const pay = useStartQrPayment();
+  const [shown, setShown] = useState(false);
   const firstName = state.account?.firstName ?? '';
+  const card = state.primaryCard;
   return (
     <div
       style={{
         position: 'relative',
-        padding: `16px 18px ${OVERLAP + 26}px`,
-        borderRadius: '0 0 32px 32px',
+        padding: `16px 18px ${OVERLAP + 24}px`,
+        borderRadius: '0 0 30px 30px',
         overflow: 'hidden',
         color: '#fff',
-        background: `${ZenColors.night} url(assets/images/hero_oasis.jpg) 42% 0% / auto 165% no-repeat`,
+        background: `linear-gradient(150deg, ${ZenColors.blue} 0%, ${ZenColors.blueDeep} 100%)`,
       }}
     >
-      <div
-        aria-hidden
-        style={{
-          position: 'absolute',
-          top: 0,
-          right: 0,
-          bottom: 0,
-          left: 0,
-          background: 'linear-gradient(180deg, rgba(7,28,48,.55) 0%, rgba(7,28,48,.62) 40%, rgba(5,36,64,.96) 100%)',
-        }}
-      />
+      {/* Halos ZenFamili. */}
+      <div aria-hidden style={{ position: 'absolute', right: -70, top: -90, width: 240, height: 240, borderRadius: '50%', background: 'radial-gradient(circle, rgba(139,198,58,.5), rgba(139,198,58,0) 70%)' }} />
+      <div aria-hidden style={{ position: 'absolute', left: -60, bottom: -110, width: 220, height: 220, borderRadius: '50%', background: 'rgba(255,255,255,.07)' }} />
       <div style={{ position: 'relative' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Avatar name={`${firstName} ${state.account?.lastName ?? ''}`} size={46} light />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.8 }}>Bonjour,</div>
-            <div className="clamp-1" style={{ fontSize: 18, fontWeight: 800 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.8 }}>Bonjour 👋</div>
+            <div className="clamp-1" style={{ fontSize: 18.5, fontWeight: 800 }}>
               {firstName}
             </div>
           </div>
+          <RoundButton glass label="Rechercher" onClick={() => nav.push(<SearchScreen />)}>
+            <MdSearch size={22} />
+          </RoundButton>
           <RoundButton glass label="Payer par QR" onClick={pay}>
             <MdQrCodeScanner size={22} />
           </RoundButton>
           <NotificationsButton glass onClick={() => nav.push(<NotificationsScreen />)} />
         </div>
-        <div style={{ height: 30 }} />
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, opacity: 0.9 }}>
-          <MdOutlinePlace size={18} />
-          <span>Lomé, Togo</span>
-        </div>
-        <div style={{ height: 6 }} />
-        <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.12, letterSpacing: -0.3 }}>
-          Tout ZENER,
-          <br />
-          dans votre poche
-        </div>
-        <div style={{ height: 12 }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13.5, fontWeight: 600 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, opacity: 0.88 }}>
-            <MdLocalGasStation size={17} />
-            <span>Carburant + services</span>
-          </span>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: '5px 12px',
-              borderRadius: 999,
-              background: ZenColors.green,
-              color: '#fff',
-              fontWeight: 800,
-            }}
-          >
-            Oasis 24h/24
-          </span>
-        </div>
-        <div style={{ height: 18 }} />
-        <button
-          type="button"
-          onClick={() => nav.push(<SearchScreen />)}
-          style={{
-            width: '100%',
-            height: 54,
-            padding: '0 6px 0 18px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            borderRadius: 999,
-            background: 'rgba(255,255,255,.14)',
-            border: '1px solid rgba(255,255,255,.24)',
-            WebkitBackdropFilter: 'blur(10px)',
-            backdropFilter: 'blur(10px)',
-            color: 'rgba(255,255,255,.85)',
-            fontSize: 15.5,
-            fontWeight: 500,
-            textAlign: 'left',
-          }}
-        >
-          <MdSearch size={22} />
-          <span style={{ flex: 1 }}>Produit, station, restaurant…</span>
-          <span
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: '50%',
-              background: '#fff',
-              color: ZenColors.ink,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <MdTune size={20} />
-          </span>
-        </button>
+        <div style={{ height: 24 }} />
+        {card ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', fontSize: 14, fontWeight: 600 }}>
+              <span style={{ opacity: 0.85 }}>Solde ZenCard</span>
+              <span style={{ opacity: 0.6, margin: '0 6px' }}>·</span>
+              <span style={{ opacity: 0.85, letterSpacing: 1 }}>•••• {spacedCardNumber(card.number).slice(-4)}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
+              <span style={{ fontSize: 32, fontWeight: 800, letterSpacing: -0.3 }}>
+                {shown ? money(card.balance) : '• • • • •'}
+                <span style={{ fontSize: 16, fontWeight: 700, opacity: 0.85 }}> XOF</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShown(!shown)}
+                aria-label={shown ? 'Masquer le solde' : 'Afficher le solde'}
+                style={{
+                  height: 34,
+                  padding: '0 12px',
+                  borderRadius: 999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: 'rgba(255,255,255,.16)',
+                  border: '1px solid rgba(255,255,255,.24)',
+                  color: '#fff',
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
+              >
+                {shown ? <MdOutlineVisibilityOff size={18} /> : <MdOutlineVisibility size={18} />}
+                <span>{shown ? 'Masquer' : 'Afficher'}</span>
+              </button>
+            </div>
+            <div className="clamp-1" style={{ fontSize: 13.5, fontWeight: 500, opacity: 0.8, marginTop: 2 }}>
+              {card.fuelType}
+            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.15, letterSpacing: -0.3 }}>
+            Tout ZENER,
+            <br />
+            dans votre poche
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/** Carte de solde : montant masquable, numéro, puis Recharger, Payer, Historique. */
-function WalletCard() {
+/** Rangée d'actions rapides, sur une carte blanche qui chevauche l'en-tête. */
+function QuickActions() {
   const state = useAppState();
   const nav = useNav();
   const pay = useStartQrPayment();
-  const [hidden, setHidden] = useState(false);
-  const card = state.primaryCard!;
-  const last = spacedCardNumber(card.number).slice(-4);
+  const card = state.primaryCard;
+  const actions: { label: string; icon: ComponentType<{ size?: number }>; onClick: () => void; accent?: boolean }[] = [
+    { label: 'Payer', icon: MdQrCodeScanner, onClick: pay, accent: true },
+    card
+      ? { label: 'Recharger', icon: MdAdd, onClick: () => nav.push(<RechargeScreen card={card} />) }
+      : { label: 'Ma carte', icon: MdAdd, onClick: () => nav.push(<OrderCardScreen />) },
+    card
+      ? { label: 'Historique', icon: MdHistory, onClick: () => nav.push(<TransactionsScreen card={card} />) }
+      : { label: 'Commandes', icon: MdHistory, onClick: () => state.setTab(ORDERS_TAB) },
+    { label: 'Stations', icon: MdLocalGasStation, onClick: () => state.setTab(STATIONS_TAB) },
+  ];
   return (
-    <div
-      style={{
-        position: 'relative',
-        overflow: 'hidden',
-        padding: 18,
-        borderRadius: 26,
-        color: '#fff',
-        background: `linear-gradient(135deg, ${ZenColors.blue} 0%, ${ZenColors.blueDeep} 100%)`,
-        boxShadow: '0 16px 34px rgba(10,79,134,.32)',
-      }}
-    >
-      {/* Halo vert ZenFamili. */}
-      <div
-        aria-hidden
-        style={{
-          position: 'absolute',
-          right: -60,
-          top: -70,
-          width: 200,
-          height: 200,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(139,198,58,.55), rgba(139,198,58,0) 70%)',
-        }}
-      />
-      <div style={{ position: 'relative' }}>
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <span style={{ flex: 1, fontSize: 14, fontWeight: 600, opacity: 0.85 }}>Solde ZenCard</span>
-          <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, letterSpacing: 1 }}>•••• {last}</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-          <span style={{ fontSize: 31, fontWeight: 800, letterSpacing: -0.3 }}>
-            {hidden ? '••••••' : money(card.balance)}
-            <span style={{ fontSize: 16, fontWeight: 700, opacity: 0.85 }}> XOF</span>
-          </span>
+    <div className="card" style={{ padding: '16px 6px 14px', borderRadius: 24, boxShadow: '0 14px 34px rgba(16,42,74,.12)', display: 'flex' }}>
+      {actions.map((a) => {
+        const Icon = a.icon;
+        return (
           <button
+            key={a.label}
             type="button"
-            aria-label={hidden ? 'Afficher le solde' : 'Masquer le solde'}
-            onClick={() => setHidden(!hidden)}
-            style={{ width: 36, height: 36, borderRadius: '50%', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.85 }}
+            className="tappable"
+            onClick={a.onClick}
+            style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}
           >
-            {hidden ? <MdOutlineVisibility size={20} /> : <MdOutlineVisibilityOff size={20} />}
+            <span
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: 18,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: a.accent ? `linear-gradient(135deg, ${ZenColors.green}, ${ZenColors.greenDeep})` : ZenColors.tint,
+                color: a.accent ? '#fff' : ZenColors.blue,
+                boxShadow: a.accent ? '0 8px 18px rgba(94,154,28,.35)' : undefined,
+              }}
+            >
+              <Icon size={26} />
+            </span>
+            <span className="clamp-1" style={{ marginTop: 8, fontSize: 13.5, fontWeight: 700, color: ZenColors.ink, maxWidth: '100%' }}>
+              {a.label}
+            </span>
           </button>
-        </div>
-        <div className="clamp-1" style={{ fontSize: 13.5, fontWeight: 500, opacity: 0.8 }}>
-          {card.fuelType}
-        </div>
-        <div style={{ height: 16 }} />
-        <div style={{ display: 'flex', gap: 10 }}>
-          <WalletAction label="Recharger" icon={MdAdd} onClick={() => nav.push(<RechargeScreen card={card} />)} />
-          <WalletAction label="Payer" icon={MdQrCodeScanner} accent onClick={pay} />
-          <WalletAction label="Historique" icon={MdHistory} onClick={() => nav.push(<TransactionsScreen card={card} />)} />
-        </div>
-      </div>
+        );
+      })}
     </div>
-  );
-}
-
-function WalletAction(props: { label: string; icon: ComponentType<{ size?: number }>; onClick: () => void; accent?: boolean }) {
-  const Icon = props.icon;
-  return (
-    <button
-      type="button"
-      className="tappable"
-      onClick={props.onClick}
-      style={{
-        flex: 1,
-        minWidth: 0,
-        height: 50,
-        borderRadius: 999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        background: props.accent ? ZenColors.green : 'rgba(255,255,255,.16)',
-        border: props.accent ? 'none' : '1px solid rgba(255,255,255,.22)',
-        color: '#fff',
-        fontSize: 14.5,
-        fontWeight: 700,
-        boxShadow: props.accent ? '0 8px 18px rgba(94,154,28,.4)' : undefined,
-      }}
-    >
-      <Icon size={20} />
-      <span>{props.label}</span>
-    </button>
   );
 }
 
@@ -325,33 +259,32 @@ export function CategoryIcon({ category, size }: { category: Category; size: num
   return <MdPhoneIphone size={size * 0.8} color={ZenColors.blue} />;
 }
 
-/** Catégories en icônes, quatre par ligne. */
+/** Catégories en icônes, quatre par ligne, dans une carte blanche. */
 function CategoryIcons() {
   const nav = useNav();
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', columnGap: 10, rowGap: 14 }}>
+    <div className="card" style={{ padding: '16px 8px 6px', borderRadius: 24, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', columnGap: 4, rowGap: 14 }}>
       {MockData.categories.map((c) => (
         <button
           key={c.title}
           type="button"
           className="tappable"
           onClick={() => openCategory(nav, c)}
-          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0, paddingBottom: 8 }}
         >
           <span
             style={{
-              width: '100%',
-              height: 70,
-              borderRadius: 20,
-              background: '#fff',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: ZenColors.page,
               border: `1px solid ${ZenColors.line}`,
-              boxShadow: softShadow,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <CategoryIcon category={c} size={44} />
+            <CategoryIcon category={c} size={38} />
           </span>
           <span className="clamp-2" style={{ marginTop: 7, fontSize: 12.5, fontWeight: 700, lineHeight: 1.2, textAlign: 'center', color: ZenColors.ink }}>
             {c.title}

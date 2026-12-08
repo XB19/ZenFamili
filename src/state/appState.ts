@@ -21,7 +21,7 @@ import {
   type FoodOrder,
   type NotificationTarget,
   type Order,
-  type PaymentMethod,
+  type PaymentChoice,
   type PaymentRequest,
   type Place,
   type Product,
@@ -92,7 +92,8 @@ class AppState {
   private profile: Profile | null = null;
   private paidQrCodes = new Set<string>();
 
-  paymentMethod: PaymentMethod = MockData.paymentMethods[0];
+  /** Dernier moyen de paiement validé ; par défaut Mixx depuis le numéro du compte. */
+  private paymentChoice: PaymentChoice | null = null;
   pinLock = false;
   fingerprintLock = false;
   tab = HOME_TAB;
@@ -202,6 +203,7 @@ class AppState {
 
   logout() {
     this.profile = null;
+    this.paymentChoice = null;
     this.tab = HOME_TAB;
     localStorage.removeItem(SESSION_KEY);
     this.changed();
@@ -267,8 +269,14 @@ class AppState {
     return this.cards.find((c) => c.id === id);
   }
 
-  setPaymentMethod(method: PaymentMethod) {
-    this.paymentMethod = method;
+  get payment(): PaymentChoice {
+    if (this.paymentChoice) return this.paymentChoice;
+    const a = this.account;
+    return { method: MockData.paymentMethods[0], dial: a?.dial ?? '+228', phone: a?.phone ?? '' };
+  }
+
+  setPayment(choice: PaymentChoice) {
+    this.paymentChoice = choice;
     this.changed();
   }
 
@@ -290,7 +298,7 @@ class AppState {
     card.transactions.unshift({
       ref: this.newRef(),
       date: new Date(),
-      place: this.paymentMethod.name.toUpperCase(),
+      place: this.payment.method.name.toUpperCase(),
       amount,
       balanceAfter: card.balance,
       kind: 'deposit',

@@ -5,7 +5,7 @@ import { useLayer, useNav } from '../navigation';
 import { useAppState } from '../state/appState';
 import { ZenColors } from '../theme';
 import { useUi } from '../ui';
-import { BrandName, RoundButton } from './common';
+import { RoundButton } from './common';
 
 /** Hauteur de la barre d'onglets sous les écrans de l'accueil (0 ailleurs). */
 export const ShellInsetContext = createContext(0);
@@ -31,9 +31,12 @@ export function Scaffold(props: {
   bottom?: ReactNode;
   fab?: ReactNode;
   bodyStyle?: CSSProperties;
+  /** `brand` : en-tête bleu ZenFamili, contenu en feuille arrondie (défaut dès qu'il y a une barre). */
+  tone?: 'brand' | 'plain';
   children?: ReactNode;
 }) {
   const { back = true, centerTitle = true, barHeight = 64, background = ZenColors.page } = props;
+  const brand = (props.tone ?? (barHeight > 0 ? 'brand' : 'plain')) === 'brand';
   const [scrolled, setScrolled] = useState(false);
   const nav = useNav();
   const ui = useUi();
@@ -52,8 +55,11 @@ export function Scaffold(props: {
   );
 
   return (
-    <div className="scaffold" style={{ background }}>
-      <header className={`app-bar${scrolled ? ' scrolled' : ''}`} style={{ height: barHeight, background: scrolled ? '#fff' : background }}>
+    <div className={`scaffold${brand ? ' brand' : ''}`} style={{ background: brand ? `linear-gradient(${ZenColors.blue} 0, ${ZenColors.blue} 160px, ${background} 160px)` : background }}>
+      <header
+        className={`app-bar${brand ? ' brand' : scrolled ? ' scrolled' : ''}`}
+        style={{ height: barHeight, background: brand ? undefined : scrolled ? '#fff' : background }}
+      >
         {props.bar ??
           (centerTitle ? (
             <div className="app-bar-centered">
@@ -72,7 +78,7 @@ export function Scaffold(props: {
             </div>
           ))}
       </header>
-      <main className="scaffold-body" style={props.bodyStyle} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
+      <main className="scaffold-body" style={brand ? { background, ...props.bodyStyle } : props.bodyStyle} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
         {props.children}
       </main>
       {props.bottom}
@@ -85,26 +91,28 @@ export function Scaffold(props: {
   );
 }
 
-/** En-tête des onglets : logo, nom de l'onglet, puis Payer par QR et notifications. */
+/** En-tête des onglets : logo, nom de l'onglet, puis Payer par QR et notifications (sur fond bleu). */
 export function BrandBar(props: { subtitle: string; onNotifications: () => void }) {
   const onPay = useContext(PayActionContext);
   return (
     <div className="app-bar-row" style={{ padding: '0 16px 0 18px' }}>
-      <img src="assets/images/logo_ring.png" alt="" width={40} height={40} />
+      <span style={{ width: 44, height: 44, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <img src="assets/images/logo_ring.png" alt="" width={34} height={34} />
+      </span>
       <div style={{ width: 12 }} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <BrandName size={13.5} />
-        <span className="clamp-1" style={{ fontSize: 22, fontWeight: 800, color: ZenColors.ink, lineHeight: 1.15 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.8, letterSpacing: 0.3 }}>ZenFamili</span>
+        <span className="clamp-1" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }}>
           {props.subtitle}
         </span>
       </div>
       {onPay && (
-        <RoundButton label="Payer par QR" onClick={onPay}>
+        <RoundButton glass label="Payer par QR" onClick={onPay}>
           <MdQrCodeScanner size={22} />
         </RoundButton>
       )}
       <div style={{ width: 10 }} />
-      <NotificationsButton onClick={props.onNotifications} />
+      <NotificationsButton glass onClick={props.onNotifications} />
     </div>
   );
 }
@@ -148,7 +156,7 @@ export function SearchScaffold(props: {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <span>{props.title}</span>
-            {props.subtitle && <span style={{ fontSize: 12.5, fontWeight: 600, color: ZenColors.muted }}>{props.subtitle}</span>}
+            {props.subtitle && <span style={{ fontSize: 12.5, fontWeight: 600, opacity: 0.75 }}>{props.subtitle}</span>}
           </div>
         )
       }

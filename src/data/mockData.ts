@@ -66,8 +66,10 @@ export const mainCard = (id: number): ZenCard => ({
 });
 
 export const paymentMethods: PaymentMethod[] = [
-  { name: 'Moov Money', phone: '90 00 00 01', logo: img('pay_moov.jpg') },
-  { name: 'Mixx By Yas', phone: '90 00 00 02', logo: img('pay_yas.jpg') },
+  { id: 'mixx', name: 'Mixx by Yas', short: 'MIXX', kind: 'mobile', logo: img('pay_yas.jpg') },
+  { id: 'flooz', name: 'Flooz (Moov Money)', short: 'FLOOZ', kind: 'mobile', logo: img('pay_moov.jpg') },
+  { id: 'coris', name: 'Coris Money', short: 'CORIS', kind: 'mobile', logo: img('pay_coris.webp') },
+  { id: 'visa', name: 'Carte Visa / Mastercard', short: 'VISA', kind: 'card' },
 ];
 
 export const presetAmounts = [500, 1000, 2000, 3000, 5000, 10000, 15000, 20000, 25000];

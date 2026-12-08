@@ -78,7 +78,7 @@ export function CardDetailsScreen({ card }: { card: ZenCard }) {
 
   return (
     <Scaffold
-      background={ZenColors.lilacPage}
+      background={ZenColors.page}
       title="Détails de la carte"
       actions={
         <>
@@ -88,13 +88,13 @@ export function CardDetailsScreen({ card }: { card: ZenCard }) {
                 width: 30,
                 height: 30,
                 borderRadius: '50%',
-                background: ZenColors.blue,
+                background: '#fff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <MdRefresh size={20} color="#fff" />
+              <MdRefresh size={20} color={ZenColors.blue} />
             </span>
           </IconButton>
           <div style={{ width: 4 }} />

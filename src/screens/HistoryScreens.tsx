@@ -32,7 +32,7 @@ export function TransactionsScreen({ card }: { card: ZenCard }) {
 export function RechargesScreen({ card }: { card: ZenCard }) {
   useAppState();
   return (
-    <SearchScaffold title="Recharges ZenCard" subtitle={`N° ${card.number}`} background={ZenColors.lilacPage}>
+    <SearchScaffold title="Recharges ZenCard" subtitle={`N° ${card.number}`} background={ZenColors.page}>
       {(query) => (
         <TransactionList
           items={card.transactions.filter((t) => isCredit(t) && matches(t, query))}
